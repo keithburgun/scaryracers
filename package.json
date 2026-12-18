@@ -1,0 +1,39 @@
+{
+  "name": "scary-racers",
+  "productName": "Scary Racers",
+  "version": "0.1.0",
+  "description": "Scary Racers - a spooky kart racer",
+  "author": "Keith Burgun",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "electron/main.js",
+  "scripts": {
+    "build:web": "node scripts/build-web.mjs",
+    "start": "npm run build:web && electron .",
+    "dist:win": "npm run build:web && electron-builder --win --x64 --publish never",
+    "android:sync": "npm run build:web && npx cap sync android"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/cli": "7.6.11",
+    "@capacitor/core": "7.6.11",
+    "@fontsource/lilita-one": "5.3.1",
+    "@fontsource/pixelify-sans": "5.3.1",
+    "electron": "38.8.6",
+    "electron-builder": "26.18.0",
+    "three": "0.128.0"
+  },
+  "build": {
+    "appId": "com.keithburgun.scaryracers",
+    "productName": "Scary Racers",
+    "artifactName": "ScaryRacers-Setup-${version}.${ext}",
+    "directories": { "output": "release" },
+    "files": ["electron/**", "dist/**", "package.json"],
+    "win": { "target": ["nsis"], "icon": "build/icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "shortcutName": "Scary Racers" },
+    "publish": [{ "provider": "github", "owner": "keithburgun", "repo": "scaryracers", "releaseType": "release" }]
+  }
+}

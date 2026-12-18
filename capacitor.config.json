@@ -1,0 +1,6 @@
+{
+  "appId": "com.keithburgun.scaryracers",
+  "appName": "Scary Racers",
+  "webDir": "dist",
+  "android": { "allowMixedContent": false, "backgroundColor": "#0d0a18" }
+}

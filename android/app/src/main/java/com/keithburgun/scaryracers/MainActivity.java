@@ -1,0 +1,231 @@
+package com.keithburgun.scaryracers;
+
+import android.app.Presentation;
+import android.content.Context;
+import android.hardware.display.DisplayManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.Display;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import androidx.annotation.NonNull;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.webkit.WebViewAssetLoader;
+
+import com.getcapacitor.BridgeActivity;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URLConnection;
+
+public class MainActivity extends BridgeActivity {
+    private Presentation companion;
+    private DisplayManager displays;
+    private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int id) { updateCompanion(); }
+        @Override public void onDisplayRemoved(int id) { updateCompanion(); }
+        @Override public void onDisplayChanged(int id) { }
+    };
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(UpdaterPlugin.class);
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        goImmersive();
+        displays = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        goImmersive();
+        if (displays != null) displays.registerDisplayListener(displayListener, null);
+        updateCompanion();
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (displays != null) displays.unregisterDisplayListener(displayListener);
+    }
+
+    @Override
+    public void onDestroy() {
+        if (companion != null) { companion.dismiss(); companion = null; }
+        super.onDestroy();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) goImmersive();
+    }
+
+    private void goImmersive() {
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        c.hide(WindowInsetsCompat.Type.systemBars());
+        c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+    }
+
+    // ---- controller: forwarded to the page as a standard-mapping gamepad (window.__npadSet) ----
+    private final float[] padB = new float[17];
+    private final float[] padA = new float[4];
+    private float hatX = 0, hatY = 0;
+
+    private static boolean fromPad(InputDevice d, int source) {
+        return (source & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+            || (source & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+            || (d != null && ((d.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD));
+    }
+
+    private static int padIndex(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_BUTTON_A: return 0;
+            case KeyEvent.KEYCODE_BUTTON_B: return 1;
+            case KeyEvent.KEYCODE_BUTTON_X: return 2;
+            case KeyEvent.KEYCODE_BUTTON_Y: return 3;
+            case KeyEvent.KEYCODE_BUTTON_L1: return 4;
+            case KeyEvent.KEYCODE_BUTTON_R1: return 5;
+            case KeyEvent.KEYCODE_BUTTON_L2: return 6;
+            case KeyEvent.KEYCODE_BUTTON_R2: return 7;
+            case KeyEvent.KEYCODE_BUTTON_SELECT: return 8;
+            case KeyEvent.KEYCODE_BUTTON_START: return 9;
+            case KeyEvent.KEYCODE_BUTTON_THUMBL: return 10;
+            case KeyEvent.KEYCODE_BUTTON_THUMBR: return 11;
+            case KeyEvent.KEYCODE_DPAD_UP: return 12;
+            case KeyEvent.KEYCODE_DPAD_DOWN: return 13;
+            case KeyEvent.KEYCODE_DPAD_LEFT: return 14;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return 15;
+            case KeyEvent.KEYCODE_BUTTON_MODE: return 16;
+            default: return -1;
+        }
+    }
+
+    private void pushPad() {
+        if (getBridge() == null || getBridge().getWebView() == null) return;
+        StringBuilder sb = new StringBuilder("window.__npadSet&&window.__npadSet({b:[");
+        for (int i = 0; i < 17; i++) { if (i > 0) sb.append(','); sb.append(padB[i]); }
+        sb.append("],a:[");
+        for (int i = 0; i < 4; i++) { if (i > 0) sb.append(','); sb.append(padA[i]); }
+        sb.append("]})");
+        final String js = sb.toString();
+        getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(js, null));
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int idx = padIndex(e.getKeyCode());
+        if (idx >= 0 && fromPad(e.getDevice(), e.getSource())) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN || e.getAction() == KeyEvent.ACTION_UP) {
+                padB[idx] = e.getAction() == KeyEvent.ACTION_DOWN ? 1f : 0f;
+                pushPad();
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (fromPad(e.getDevice(), e.getSource()) && e.getAction() == MotionEvent.ACTION_MOVE) {
+            padA[0] = e.getAxisValue(MotionEvent.AXIS_X);
+            padA[1] = e.getAxisValue(MotionEvent.AXIS_Y);
+            padA[2] = e.getAxisValue(MotionEvent.AXIS_Z);
+            padA[3] = e.getAxisValue(MotionEvent.AXIS_RZ);
+            float lt = Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE));
+            float rt = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
+            if (lt > 0.02f || padB[6] > 0) padB[6] = lt;
+            if (rt > 0.02f || padB[7] > 0) padB[7] = rt;
+            float hx = e.getAxisValue(MotionEvent.AXIS_HAT_X), hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
+            if (hx != hatX || hy != hatY) {
+                hatX = hx; hatY = hy;
+                padB[14] = hx < -0.5f ? 1f : 0f; padB[15] = hx > 0.5f ? 1f : 0f;
+                padB[12] = hy < -0.5f ? 1f : 0f; padB[13] = hy > 0.5f ? 1f : 0f;
+            }
+            pushPad();
+            return true;
+        }
+        return super.dispatchGenericMotionEvent(e);
+    }
+
+    /** Second screen (e.g. the AYN Thor's bottom display): show the companion page with the map, standings and physics panel. */
+    private void updateCompanion() {
+        if (displays == null) return;
+        Display[] list = displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
+        Display target = null;
+        Display mine = getWindowManager().getDefaultDisplay();
+        for (Display d : list) { if (mine == null || d.getDisplayId() != mine.getDisplayId()) { target = d; break; } }
+        if (companion != null && (target == null || companion.getDisplay().getDisplayId() != target.getDisplayId())) {
+            companion.dismiss(); companion = null;
+        }
+        if (target != null && companion == null) {
+            try {
+                companion = new CompanionScreen(this, target);
+                companion.show();
+            } catch (WindowManager.InvalidDisplayException e) {
+                companion = null;
+            }
+        }
+    }
+
+    static class CompanionScreen extends Presentation {
+        CompanionScreen(Context ctx, Display display) { super(ctx, display); }
+
+        @Override
+        protected void onCreate(Bundle savedInstanceState) {
+            super.onCreate(savedInstanceState);
+            final Context ctx = getContext();
+            // Serve the same bundled files from https://localhost so this page shares the game's origin
+            // (BroadcastChannel and saved settings are shared with the main screen).
+            final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
+                .setDomain("localhost")
+                .addPathHandler("/", new WebViewAssetLoader.PathHandler() {
+                    @Override
+                    public WebResourceResponse handle(@NonNull String path) {
+                        if (path.isEmpty()) path = "index.html";
+                        try {
+                            InputStream in = ctx.getAssets().open("public/" + path);
+                            String mime = URLConnection.guessContentTypeFromName(path);
+                            if (path.endsWith(".js")) mime = "application/javascript";
+                            else if (path.endsWith(".css")) mime = "text/css";
+                            else if (path.endsWith(".woff2")) mime = "font/woff2";
+                            else if (path.endsWith(".mp3")) mime = "audio/mpeg";
+                            return new WebResourceResponse(mime == null ? "application/octet-stream" : mime, null, in);
+                        } catch (IOException e) {
+                            return null;
+                        }
+                    }
+                })
+                .build();
+            WebView wv = new WebView(ctx);
+            WebSettings s = wv.getSettings();
+            s.setJavaScriptEnabled(true);
+            s.setDomStorageEnabled(true);
+            s.setMediaPlaybackRequiresUserGesture(true);
+            wv.setBackgroundColor(0xFF0D0A18);
+            wv.setWebViewClient(new WebViewClient() {
+                @Override
+                public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                    return loader.shouldInterceptRequest(request.getUrl());
+                }
+            });
+            setContentView(wv);
+            wv.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+            wv.loadUrl("https://localhost/index.html#companion");
+        }
+    }
+}
