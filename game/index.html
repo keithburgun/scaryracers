@@ -497,8 +497,8 @@ renderer.setPixelRatio(1);
 $('game').appendChild(renderer.domElement);
 const scene=new THREE.Scene();
 const cam=new THREE.PerspectiveCamera(68,1,0.5,3200);
-const settings={fx:true,muted:false,music:true,cc:100,musVol:.8,sfxVol:.8,shake:true,debug:false,autoGas:true};let NP=1,p1Dev='kb';
-try{const s=JSON.parse(localStorage.getItem('scr-settings')||'{}');if(typeof s.fx==='boolean')settings.fx=s.fx;if(typeof s.music==='boolean')settings.music=s.music;if(typeof s.muted==='boolean')settings.muted=s.muted;if([50,100,150].includes(s.cc))settings.cc=s.cc;for(const k of['musVol','sfxVol'])if(typeof s[k]==='number')settings[k]=Math.max(0,Math.min(1,s[k]));if(typeof s.shake==='boolean')settings.shake=s.shake;if(typeof s.debug==='boolean')settings.debug=s.debug;if(typeof s.autoGas==='boolean')settings.autoGas=s.autoGas;}catch(e){}
+const settings={fx:true,muted:false,music:true,cc:100,musVol:.8,sfxVol:.8,shake:true,debug:false,autoGas:true,dual:true};let NP=1,p1Dev='kb';
+try{const s=JSON.parse(localStorage.getItem('scr-settings')||'{}');if(typeof s.fx==='boolean')settings.fx=s.fx;if(typeof s.music==='boolean')settings.music=s.music;if(typeof s.muted==='boolean')settings.muted=s.muted;if([50,100,150].includes(s.cc))settings.cc=s.cc;for(const k of['musVol','sfxVol'])if(typeof s[k]==='number')settings[k]=Math.max(0,Math.min(1,s[k]));if(typeof s.shake==='boolean')settings.shake=s.shake;if(typeof s.debug==='boolean')settings.debug=s.debug;if(typeof s.autoGas==='boolean')settings.autoGas=s.autoGas;if(typeof s.dual==='boolean')settings.dual=s.dual;}catch(e){}
 document.body.classList.toggle('autogas',settings.autoGas);
 function saveSettings(){try{localStorage.setItem('scr-settings',JSON.stringify(settings));}catch(e){}}
 /* difficulty: k = global speed scale; bot tuning per class */
@@ -3470,6 +3470,7 @@ const OPTS=[
   {k:'shake',l:'Screen shake',tog:1},
   {k:'fx',l:'PS1 effects',tog:1},
   {k:'autoGas',l:'Touch: auto-accelerate',tog:1},
+  ...((window.ScaryNative||(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()))?[{k:'dual',l:'Second screen: map and standings',tog:1}]:[]),
   {k:'debug',l:'Debug mode',tog:1},
   {sep:1},
   {l:'Erase time trial records',erase:'tt',done:'Time trial records erased.'},
@@ -3492,7 +3493,7 @@ function renderOpts(){let j=0;$('olist').innerHTML=OPTS.map(o=>{if(o.sep)return'
 function optMove(d){const n=oRows().length;optSel=(optSel+d+n)%n;optArm=-1;optDone=-1;renderOpts();}
 function optAdj(d){const o=oRows()[optSel];optArm=-1;if(o.vol){settings[o.k]=Math.round(clamp(settings[o.k]+d*.1,0,1)*10)/10;if(o.k==='musVol'&&settings[o.k]>0)settings.music=true;if(o.k==='sfxVol'&&settings[o.k]>0)settings.muted=false;applyVol();saveSettings();SFX.gem&&SFX.gem();}
   else if(o.tog)optTog(o);renderOpts();}
-function optTog(o){settings[o.k]=!settings[o.k];saveSettings();if(o.k==='fx')resize();if(o.k==='autoGas')document.body.classList.toggle('autogas',settings.autoGas);SFX.gem&&SFX.gem();}
+function optTog(o){settings[o.k]=!settings[o.k];saveSettings();if(o.k==='fx')resize();if(o.k==='autoGas')document.body.classList.toggle('autogas',settings.autoGas);if(o.k==='dual')nativeDual();SFX.gem&&SFX.gem();}
 function optAct(){const o=oRows()[optSel];if(o.back){closeOpts();return;}if(o.vol){optAdj(settings[o.k]>=1?-10:1);return;}if(o.tog){optTog(o);renderOpts();return;}
   if(o.erase){if(optArm!==optSel){optArm=optSel;SFX.deny&&SFX.deny();renderOpts();return;}optArm=-1;optDone=optSel;eraseData(o.erase);SFX.wreck&&SFX.wreck();renderOpts();}}
 function rdbClear(){return RDB.open().then(db=>new Promise(res=>{const t=db.transaction('replays','readwrite');t.objectStore('replays').clear();t.oncomplete=()=>res();t.onerror=()=>res();})).catch(()=>{});}
@@ -3582,6 +3583,8 @@ async function doUpdate(){if(NAT==='win'){if(UPD.st==='available'||UPD.st==='err
   if(UPD.st==='available'||UPD.st==='error'){UPD.st='downloading';UPD.pct=0;updRefresh();let h=null;try{h=await P.addListener('progress',e=>{UPD.pct=e.percent;updRefresh();});await P.download({url:UPD.url});UPD.st='ready';}catch(e){UPD.st='error';UPD.msg=String(e&&e.message||e);}
     try{h&&h.remove&&h.remove();}catch(e){}updRefresh();return;}
   if(UPD.st==='ready'||UPD.st==='perm'){try{const c=await P.canInstall();if(!c.allowed){UPD.st='perm';updRefresh();await P.openInstallSettings();return;}UPD.st='ready';updRefresh();await P.install();}catch(e){UPD.st='error';UPD.msg=String(e&&e.message||e);updRefresh();}}}
+function nativeDual(){try{if(NAT==='win'&&ScaryNative.setDual)ScaryNative.setDual(!!settings.dual);else if(NAT==='android')Capacitor.Plugins.ScaryUpdater.setDual({on:!!settings.dual});}catch(e){}}
+setTimeout(nativeDual,800);
 function appQuit(){try{if(NAT==='win')ScaryNative.quit();else if(NAT==='android')Capacitor.Plugins.ScaryUpdater.exit();}catch(e){}}
 if(NAT==='win'){try{ScaryNative.onUpdate(s=>{if(s.status==='available'){UPD.st='available';UPD.ver=s.version;}else if(s.status==='downloading'){UPD.st='downloading';UPD.pct=s.percent;}else if(s.status==='ready'){UPD.st='ready';UPD.ver=s.version||UPD.ver;}else if(s.status==='error'&&(UPD.st==='downloading'||UPD.st==='ready')){UPD.st='error';UPD.msg=s.message;}updRefresh();});
   ScaryNative.getUpdate().then(s=>{if(s&&s.status==='available'){UPD.st='available';UPD.ver=s.version;updRefresh();}else if(s&&s.status==='ready'){UPD.st='ready';UPD.ver=s.version;updRefresh();}});}catch(e){}}

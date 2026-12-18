@@ -31,6 +31,7 @@ import java.io.InputStream;
 import java.net.URLConnection;
 
 public class MainActivity extends BridgeActivity {
+    static MainActivity current;
     private Presentation companion;
     private DisplayManager displays;
     private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
@@ -42,6 +43,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(UpdaterPlugin.class);
+        current = this;
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         goImmersive();
@@ -65,6 +67,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         if (companion != null) { companion.dismiss(); companion = null; }
+        if (CompanionActivity.current != null) CompanionActivity.current.finish();
         super.onDestroy();
     }
 
@@ -128,6 +131,11 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        if (handlePadKey(e)) return true;
+        return super.dispatchKeyEvent(e);
+    }
+
+    boolean handlePadKey(KeyEvent e) {
         int idx = padIndex(e.getKeyCode());
         if (idx >= 0 && fromPad(e.getDevice(), e.getSource())) {
             if (e.getAction() == KeyEvent.ACTION_DOWN || e.getAction() == KeyEvent.ACTION_UP) {
@@ -136,11 +144,16 @@ public class MainActivity extends BridgeActivity {
             }
             return true;
         }
-        return super.dispatchKeyEvent(e);
+        return false;
     }
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (handlePadMotion(e)) return true;
+        return super.dispatchGenericMotionEvent(e);
+    }
+
+    boolean handlePadMotion(MotionEvent e) {
         if (fromPad(e.getDevice(), e.getSource()) && e.getAction() == MotionEvent.ACTION_MOVE) {
             padA[0] = e.getAxisValue(MotionEvent.AXIS_X);
             padA[1] = e.getAxisValue(MotionEvent.AXIS_Y);
@@ -159,73 +172,127 @@ public class MainActivity extends BridgeActivity {
             pushPad();
             return true;
         }
-        return super.dispatchGenericMotionEvent(e);
+        return false;
     }
 
     /** Second screen (e.g. the AYN Thor's bottom display): show the companion page with the map, standings and physics panel. */
+    static volatile boolean dualEnabled = true;
+    private int companionActivityDisplay = -1;
+
+    void setDual(boolean on) {
+        dualEnabled = on;
+        runOnUiThread(this::updateCompanion);
+    }
+
+    private Display pickSecondDisplay() {
+        Display mine = getWindowManager().getDefaultDisplay();
+        int myId = mine == null ? Display.DEFAULT_DISPLAY : mine.getDisplayId();
+        Display best = null;
+        for (Display d : displays.getDisplays()) {
+            if (d.getDisplayId() == myId || !d.isValid()) continue;
+            if ((d.getFlags() & Display.FLAG_PRIVATE) != 0) continue;
+            boolean pres = (d.getFlags() & Display.FLAG_PRESENTATION) != 0;
+            if (best == null || pres) best = d;
+            if (pres) break;
+        }
+        return best;
+    }
+
     private void updateCompanion() {
         if (displays == null) return;
-        Display[] list = displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
-        Display target = null;
-        Display mine = getWindowManager().getDefaultDisplay();
-        for (Display d : list) { if (mine == null || d.getDisplayId() != mine.getDisplayId()) { target = d; break; } }
+        Display target = dualEnabled ? pickSecondDisplay() : null;
         if (companion != null && (target == null || companion.getDisplay().getDisplayId() != target.getDisplayId())) {
             companion.dismiss(); companion = null;
         }
-        if (target != null && companion == null) {
+        if (target == null) {
+            if (CompanionActivity.current != null) { CompanionActivity.current.finish(); companionActivityDisplay = -1; }
+            return;
+        }
+        if (companion != null) return;
+        if (CompanionActivity.current != null && companionActivityDisplay == target.getDisplayId()) return;
+        try {
+            companion = new CompanionScreen(this, target);
+            companion.show();
+            return;
+        } catch (Exception e) {
+            companion = null;
+        }
+        // Some devices don't allow overlay presentations on their second screen: open a companion activity there instead.
+        if (Build.VERSION.SDK_INT >= 26) {
             try {
-                companion = new CompanionScreen(this, target);
-                companion.show();
-            } catch (WindowManager.InvalidDisplayException e) {
-                companion = null;
+                android.app.ActivityOptions opts = android.app.ActivityOptions.makeBasic();
+                opts.setLaunchDisplayId(target.getDisplayId());
+                android.content.Intent i = new android.content.Intent(this, CompanionActivity.class);
+                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+                startActivity(i, opts.toBundle());
+                companionActivityDisplay = target.getDisplayId();
+            } catch (Exception e) {
+                companionActivityDisplay = -1;
             }
         }
+    }
+
+    /** The companion page in a WebView that shares the game's https://localhost origin. */
+    static WebView makeCompanionView(final Context ctx) {
+        final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
+            .setDomain("localhost")
+            .addPathHandler("/", new WebViewAssetLoader.PathHandler() {
+                @Override
+                public WebResourceResponse handle(@NonNull String path) {
+                    if (path.isEmpty()) path = "index.html";
+                    try {
+                        InputStream in = ctx.getAssets().open("public/" + path);
+                        String mime = URLConnection.guessContentTypeFromName(path);
+                        if (path.endsWith(".js")) mime = "application/javascript";
+                        else if (path.endsWith(".css")) mime = "text/css";
+                        else if (path.endsWith(".woff2")) mime = "font/woff2";
+                        else if (path.endsWith(".mp3")) mime = "audio/mpeg";
+                        return new WebResourceResponse(mime == null ? "application/octet-stream" : mime, null, in);
+                    } catch (IOException e) {
+                        return null;
+                    }
+                }
+            })
+            .build();
+        WebView wv = new WebView(ctx);
+        WebSettings s = wv.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(true);
+        wv.setBackgroundColor(0xFF0D0A18);
+        wv.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return loader.shouldInterceptRequest(request.getUrl());
+            }
+        });
+        wv.loadUrl("https://localhost/index.html#companion");
+        return wv;
     }
 
     static class CompanionScreen extends Presentation {
         CompanionScreen(Context ctx, Display display) { super(ctx, display); }
 
         @Override
+        public boolean dispatchKeyEvent(KeyEvent e) {
+            MainActivity m = MainActivity.current;
+            if (m != null && m.handlePadKey(e)) return true;
+            return super.dispatchKeyEvent(e);
+        }
+
+        @Override
+        public boolean dispatchGenericMotionEvent(MotionEvent e) {
+            MainActivity m = MainActivity.current;
+            if (m != null && m.handlePadMotion(e)) return true;
+            return super.dispatchGenericMotionEvent(e);
+        }
+
+        @Override
         protected void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
-            final Context ctx = getContext();
-            // Serve the same bundled files from https://localhost so this page shares the game's origin
-            // (BroadcastChannel and saved settings are shared with the main screen).
-            final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
-                .setDomain("localhost")
-                .addPathHandler("/", new WebViewAssetLoader.PathHandler() {
-                    @Override
-                    public WebResourceResponse handle(@NonNull String path) {
-                        if (path.isEmpty()) path = "index.html";
-                        try {
-                            InputStream in = ctx.getAssets().open("public/" + path);
-                            String mime = URLConnection.guessContentTypeFromName(path);
-                            if (path.endsWith(".js")) mime = "application/javascript";
-                            else if (path.endsWith(".css")) mime = "text/css";
-                            else if (path.endsWith(".woff2")) mime = "font/woff2";
-                            else if (path.endsWith(".mp3")) mime = "audio/mpeg";
-                            return new WebResourceResponse(mime == null ? "application/octet-stream" : mime, null, in);
-                        } catch (IOException e) {
-                            return null;
-                        }
-                    }
-                })
-                .build();
-            WebView wv = new WebView(ctx);
-            WebSettings s = wv.getSettings();
-            s.setJavaScriptEnabled(true);
-            s.setDomStorageEnabled(true);
-            s.setMediaPlaybackRequiresUserGesture(true);
-            wv.setBackgroundColor(0xFF0D0A18);
-            wv.setWebViewClient(new WebViewClient() {
-                @Override
-                public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                    return loader.shouldInterceptRequest(request.getUrl());
-                }
-            });
+            WebView wv = makeCompanionView(getContext());
             setContentView(wv);
             wv.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-            wv.loadUrl("https://localhost/index.html#companion");
         }
     }
 }

@@ -89,6 +89,14 @@ public class UpdaterPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setDual(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
+        MainActivity.dualEnabled = on;
+        if (getActivity() instanceof MainActivity) ((MainActivity) getActivity()).setDual(on);
+        call.resolve();
+    }
+
+    @PluginMethod
     public void exit(PluginCall call) {
         call.resolve();
         if (getActivity() != null) getActivity().finishAndRemoveTask();

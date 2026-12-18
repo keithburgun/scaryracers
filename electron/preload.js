@@ -7,5 +7,6 @@ contextBridge.exposeInMainWorld('ScaryNative',{
   downloadUpdate:()=>ipcRenderer.invoke('sr-update-download'),
   installUpdate:()=>ipcRenderer.invoke('sr-update-install'),
   onUpdate:cb=>ipcRenderer.on('sr-update',(_e,s)=>cb(s)),
-  quit:()=>ipcRenderer.invoke('sr-quit')
+  quit:()=>ipcRenderer.invoke('sr-quit'),
+  setDual:on=>ipcRenderer.invoke('sr-dual',on)
 });
