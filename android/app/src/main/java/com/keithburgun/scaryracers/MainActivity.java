@@ -48,6 +48,39 @@ public class MainActivity extends BridgeActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         goImmersive();
         displays = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
+        // the player can choose which screen the game runs on ("Swap screens" in Options); honour it at launch
+        if (!getIntent().getBooleanExtra("srMoved", false)) {
+            int want = getSharedPreferences("scary", MODE_PRIVATE).getInt("mainDisplay", -1);
+            Display mine = getWindowManager().getDefaultDisplay();
+            Display d = want >= 0 ? displays.getDisplay(want) : null;
+            if (d != null && d.isValid() && mine != null && mine.getDisplayId() != want) {
+                getWindow().getDecorView().post(() -> relaunchOn(want));
+            }
+        }
+    }
+
+    /** Move the game to the other screen (and the map/standings to this one), and remember the choice. */
+    void swapScreens() {
+        if (displays == null) return;
+        Display t = pickSecondDisplay();
+        if (t == null) return;
+        getSharedPreferences("scary", MODE_PRIVATE).edit().putInt("mainDisplay", t.getDisplayId()).apply();
+        relaunchOn(t.getDisplayId());
+    }
+
+    private void relaunchOn(int displayId) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        try {
+            if (companion != null) { companion.dismiss(); companion = null; }
+            if (CompanionActivity.current != null) { CompanionActivity.current.finish(); companionActivityDisplay = -1; }
+            android.app.ActivityOptions opts = android.app.ActivityOptions.makeBasic();
+            opts.setLaunchDisplayId(displayId);
+            android.content.Intent i = new android.content.Intent(this, MainActivity.class);
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            i.putExtra("srMoved", true);
+            startActivity(i, opts.toBundle());
+            finish();
+        } catch (Exception e) { }
     }
 
     @Override

@@ -89,6 +89,15 @@ public class UpdaterPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void swapScreens(PluginCall call) {
+        if (getActivity() instanceof MainActivity) {
+            final MainActivity m = (MainActivity) getActivity();
+            m.runOnUiThread(m::swapScreens);
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
     public void setDual(PluginCall call) {
         boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
         MainActivity.dualEnabled = on;

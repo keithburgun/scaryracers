@@ -2972,7 +2972,7 @@ function stepRacer(k,dt){
   if(k.isPlayer&&state==='race'&&!k.finished){const inp=k.human.inp;if(inp.item){inp.item=false;if(!stunned)useItem(k);}if(inp.power){inp.power=false;if(!stunned){if(TARGETED[k.def.id]&&!k.tAim){if(canPower(k))k.tAim={tgt:pickTarget(k)};else SFX.deny();}else if(!k.tAim)usePower(k);}}
     if(k.tAim){if(stunned){k.tAim=null;}else{k.tAim.tgt=pickTarget(k);if(!c.powHeld){const t=k.tAim.tgt;k.tAim=null;usePower(k,t||null);}}}
     if(inp.hop){inp.hop=false;if(!stunned&&(k.grounded||k.airT<.1)&&k.hopCD<=0){k.vel.y=Math.max(k.vel.y,0)+PHYS.hop*(k.charge?1.732:1);k.grounded=false;k.airT=.13;k.hopAir=true;k.hopCD=.35;k.suspV-=3;}}
-    if(inp.back){inp.back=false;if((k.farT>.3||k.inWater)&&!k.rescuing){k.rescuing=true;k.rescue=.5;k.farT=0;}}}
+    if(inp.back){inp.back=false;if((k.farT>.3||k.inWater||k.inPool||Math.abs(k.lastLat)>RW[k.idx]||Math.hypot(k.vel.x,k.vel.z)<4)&&!k.rescuing){k.rescuing=true;k.rescue=.5;k.farT=0;}}}
   if(k.aim){const A=k.aim;A.t-=dt;
     if(k.isPlayer){const pi=c.vy||0;A.yaw-=c.steer*1.8*dt;A.pitch=clamp(A.pitch-clamp(pi,-1,1)*1.1*dt,-.1,.9);}
     else{const j=(k.idx+42)%N,ty=Math.atan2(TX[j]-k.pos.x,TZ[j]-k.pos.z);A.yaw+=wrapA(ty-A.yaw)*Math.min(1,5*dt);A.pitch=lerp(A.pitch,.14,.15);}
@@ -3116,9 +3116,9 @@ function stepRacer(k,dt){
   if(state!=='countdown'&&!k.rescuing){
     const farOut=(al>WALL+(k.isPlayer?14:5)||(TRK.barriers==='all'&&al>WALL+.3))&&!k.inWater&&!k.shortT,outNow=farOut||k.inWater||k.fallen;
     k.farT=outNow?k.farT+dt:0;
-    if(k.isPlayer)k.outT=(k.inWater||k.fallen)?k.outT+dt:al>WALL+90?k.outT+dt*.5:0;
+    if(k.isPlayer)k.outT=k.fallen?k.outT+dt:k.inWater?k.outT+dt*.4:al>WALL+220?k.outT+dt*.5:0;
     else if(k.inWater)k.outT+=dt*2.5;else if(farOut||k.fallen)k.outT+=dt;else k.outT=Math.max(0,k.outT-dt*2);
-    if(k.outT>3||k.pos.y<SEA-25||k.pos.y<-60||(CHASM&&k.pos.y<TY[idx]-24)||(k.poolT>1.2)){k.rescuing=true;k.rescue=.5;k.outT=0;}}
+    if(k.outT>3||k.pos.y<SEA-25||k.pos.y<-60||(CHASM&&k.pos.y<TY[idx]-24)||(k.poolT>(k.isPlayer?4:1.2))){k.rescuing=true;k.rescue=.5;k.outT=0;}}
   const d=progLap(k,idx);
   if(k.grounded&&!k.rescuing&&k.onSurf){
     for(const p of PADS){const di=(idx-p.i+N)%N;if(di<=PAD_LEN&&Math.abs(lat-p.lat)<p.w+.6&&k.padCD<=0&&!!p.up===!!k.deckUp&&!(!p.red&&k.place===1&&state==='race'&&racers.length>1&&gameMode!=='tt')){
@@ -3510,6 +3510,7 @@ const OPTS=[
   {k:'fx',l:'PS1 effects',tog:1},
   {k:'autoGas',l:'Touch: auto-accelerate',tog:1},
   ...((window.ScaryNative||(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()))?[{k:'dual',l:'Second screen: map and standings',tog:1}]:[]),
+  ...((window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?[{l:'Swap screens (game ↔ map)',swap:1,done:'Moving the game…'}]:[]),
   {k:'debug',l:'Debug mode',tog:1},
   {l:'Physics tuning',phys:1},
   {sep:1},
@@ -3524,7 +3525,7 @@ function openOpts(){state='opts';optSel=0;optArm=-1;optDone=-1;$('opts').hidden=
 function closeOpts(){$('opts').hidden=true;state='title';renderMenu();}
 function renderOpts(){let j=0;$('olist').innerHTML=OPTS.map(o=>{if(o.sep)return'<div class="osep"></div>';const i=j++,arm=i===optArm;let v='';
   if(o.vol){const n=Math.round(settings[o.k]*10);v=`◀ <span class="vbar">${Array.from({length:10},(_,q)=>`<i class="${q<n?'on':''}"></i>`).join('')}</span> ${n*10}% ▶`;}
-  else if(o.tog)v='◀ '+(settings[o.k]?'On':'Off')+' ▶';else if(arm)v='Press again to confirm';else if(i===optDone)v='Erased ✓';
+  else if(o.tog)v='◀ '+(settings[o.k]?'On':'Off')+' ▶';else if(arm)v='Press again to confirm';else if(i===optDone)v=o.swap?'Moving…':'Erased ✓';
   const row=`<button class="orow${i===optSel?' sel':''}${o.erase?' danger':''}${arm?' arm':''}" data-i="${i}"><span>${o.l}</span><span class="ov">${v}</span></button>`;
   return o.k==='debug'&&settings.debug?row+'<div class="dbgkeys"><b>Debug hotkeys (keyboard, during a race)</b><span><kbd>F1</kbd> Heal to full</span><span><kbd>F2</kbd> Fill gems</span><span><kbd>F3</kbd> Restart race</span><span><kbd>F4</kbd> Remove other racers, pumpkins and other summons</span><span><kbd>`</kbd> Physics tuning panel (any time; L3+R3 on a controller)</span></div>':row;}).join('');
   $('olist').querySelectorAll('.orow').forEach(b=>b.onclick=e=>{lastDev='kb';const i=+b.dataset.i,o=oRows()[i];optSel=i;
@@ -3534,7 +3535,7 @@ function optMove(d){const n=oRows().length;optSel=(optSel+d+n)%n;optArm=-1;optDo
 function optAdj(d){const o=oRows()[optSel];optArm=-1;if(o.vol){settings[o.k]=Math.round(clamp(settings[o.k]+d*.1,0,1)*10)/10;if(o.k==='musVol'&&settings[o.k]>0)settings.music=true;if(o.k==='sfxVol'&&settings[o.k]>0)settings.muted=false;applyVol();saveSettings();SFX.gem&&SFX.gem();}
   else if(o.tog)optTog(o);renderOpts();}
 function optTog(o){settings[o.k]=!settings[o.k];saveSettings();if(o.k==='fx')resize();if(o.k==='autoGas')document.body.classList.toggle('autogas',settings.autoGas);if(o.k==='dual')nativeDual();SFX.gem&&SFX.gem();}
-function optAct(){const o=oRows()[optSel];if(o.back){closeOpts();return;}if(o.phys){physOpenModal();return;}if(o.vol){optAdj(settings[o.k]>=1?-10:1);return;}if(o.tog){optTog(o);renderOpts();return;}
+function optAct(){const o=oRows()[optSel];if(o.back){closeOpts();return;}if(o.phys){physOpenModal();return;}if(o.swap){optDone=optSel;renderOpts();try{saveSettings();window.Capacitor.Plugins.ScaryUpdater.swapScreens();}catch(e){}return;}if(o.vol){optAdj(settings[o.k]>=1?-10:1);return;}if(o.tog){optTog(o);renderOpts();return;}
   if(o.erase){if(optArm!==optSel){optArm=optSel;SFX.deny&&SFX.deny();renderOpts();return;}optArm=-1;optDone=optSel;eraseData(o.erase);SFX.wreck&&SFX.wreck();renderOpts();}}
 function rdbClear(){return RDB.open().then(db=>new Promise(res=>{const t=db.transaction('replays','readwrite');t.objectStore('replays').clear();t.oncomplete=()=>res();t.onerror=()=>res();})).catch(()=>{});}
 function eraseData(w){
@@ -3794,7 +3795,7 @@ function hudFor(h){
   if(h.alert&&raceTime>h.alert.until)h.alert=null;
   E.alert.hidden=!h.alert;if(h.alert){const A=h.alert;if(hc.alt!==A.text){hc.alt=A.text;E.altxt.textContent=A.text;E.alert.style.animation='none';void E.alert.offsetWidth;E.alert.style.animation='';}
     const rel=wrapA(Math.atan2(A.v.pos.x-player.pos.x,A.v.pos.z-player.pos.z)-h.cam.yaw);E.arr.style.transform='rotate('+(-rel*180/PI).toFixed(0)+'deg)';}
-  {const show=state==='race'&&(player.farT>.3||player.inWater)&&!player.rescuing&&!player.finished;E.back.hidden=!show;
+  {const show=state==='race'&&(player.farT>.3||player.inWater||player.inPool||Math.abs(player.lastLat)>RW[player.idx]+1.5)&&!player.rescuing&&!player.finished;E.back.hidden=!show;
     const md=h.dev!=='any'?(h.dev==='kb'?'kb':'pad'):inputMode;
     if(show)setH(h,'backKey',md==='pad'?'<i class="gp y">Y</i>':md==='touch'?'here':'R');}
   const fa=player.rescuing?1-player.rescue/.5:player.fadeOut/.6;E.fade.style.opacity=clamp(fa,0,1).toFixed(2);
