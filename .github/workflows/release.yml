@@ -1,10 +1,11 @@
 name: Build and release
 
-# Push a tag like v0.2.0 to build the Windows installer and Android APK and publish them as a GitHub release.
+# Bump "version" in package.json and push to main: this builds the Windows installer and Android APK
+# and publishes them as GitHub release v<version>. Pushes that keep an already-released version do nothing.
 # Installed copies of the game see the new release and offer to update.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -15,23 +16,29 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      skip: ${{ steps.v.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
       - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           V="$(node -p "require('./package.json').version")"
           echo "version=$V" >> "$GITHUB_OUTPUT"
-          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$V" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version $V"; exit 1; fi
-      - name: Create release
+          if [ "$(gh release view "v$V" --json isDraft --jq .isDraft 2>/dev/null)" = "false" ]; then
+            echo "Release v$V is already published; nothing to build."; echo "skip=true" >> "$GITHUB_OUTPUT"
+          else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Create draft release
+        if: steps.v.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=${{ steps.v.outputs.version }}
-          gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --title "Scary Racers v$V" --notes "Scary Racers v$V" --draft
+          gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --target "$GITHUB_SHA" --title "Scary Racers v$V" --notes "Scary Racers v$V" --draft
 
   windows:
     needs: release
+    if: needs.release.outputs.skip != 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,6 +58,7 @@ jobs:
 
   android:
     needs: release
+    if: needs.release.outputs.skip != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

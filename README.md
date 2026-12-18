@@ -14,9 +14,9 @@ Both installed versions check GitHub Releases for a newer version and show an **
 
 1. Update `game/index.html`.
 2. Bump `"version"` in `package.json` (for example `0.2.0`).
-3. Commit, then tag and push: `git tag v0.2.0 && git push origin main v0.2.0`.
+3. Commit and push to `main`.
 
-GitHub Actions (`.github/workflows/release.yml`) builds the Windows installer and Android APK and publishes them as release `v0.2.0`. Installed copies offer the update on their next launch.
+GitHub Actions (`.github/workflows/release.yml`) notices the new version, builds the Windows installer and Android APK, and publishes them as release `v0.2.0`. Pushes that don't change the version build nothing. Installed copies offer the update on their next launch.
 
 ### Android signing
 
