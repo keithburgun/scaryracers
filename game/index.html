@@ -351,6 +351,7 @@ body[data-input="pad"] .only-kb{display:none!important}
 .row.ttr{grid-template-columns:calc(120*var(--u)) 1fr auto}.row.ttr .pl{white-space:nowrap}
 body.split #msg{top:calc(50% - .5em)}
 body.dual .map{display:none!important}
+#physPanel .ph-sel{outline:2px solid #ffd84a;outline-offset:1px;border-radius:4px}#physPanel button.ph-sel{background:#ffd84a;color:#1a1230}
 .mbtn.upd{background:#1d4a3a;border-color:var(--teal);color:#c8fff0;font-size:clamp(calc(18*var(--u)),2.6vw,calc(24*var(--u)))}.mbtn.upd.sel{background:var(--teal);color:#0d2a22}
 #verTag{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));z-index:6;font:600 12px system-ui,sans-serif;color:rgba(184,167,214,.7);pointer-events:none}
 body:not(:has(#title:not([hidden]))) #verTag{display:none}
@@ -476,7 +477,8 @@ body:not(:has(#title:not([hidden]))) #verTag{display:none}
     <div class="toggle">Sound <button id="sndBtn">On</button></div>
     <div class="toggle">Music <button id="musBtn">On</button></div>
     <div class="btns"><button class="btn" id="resumeBtn">Resume <i class="gp b only-pad">B</i></button></div>
-    <div class="btns"><button class="btn alt" id="restartBtn">Restart <i class="gp x only-pad">X</i></button><button class="btn alt" id="quitBtn">Quit to title <i class="gp y only-pad">Y</i></button></div></div>
+    <div class="btns"><button class="btn alt" id="restartBtn">Restart <i class="gp x only-pad">X</i></button><button class="btn alt" id="quitBtn">Quit to title <i class="gp y only-pad">Y</i></button></div>
+    <div class="btns"><button class="btn alt" id="physBtn">Physics tuning <i class="gp sh only-pad">Select</i></button></div></div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -495,6 +497,12 @@ let seed=1234567;const srand=()=>{seed=(seed*16807)%2147483647;return(seed-1)/21
 const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
 renderer.setPixelRatio(1);
 $('game').appendChild(renderer.domElement);
+/* if the device drops the 3D context (low memory, app switching), keep the game alive and redraw when it comes back */
+{let glT=null;const cv=renderer.domElement;
+  cv.addEventListener('webglcontextlost',e=>{e.preventDefault();try{const G=JSON.parse(localStorage.getItem('sr_glitch')||'[]');G.push({t:new Date().toISOString().slice(0,16),trk:'-',who:'-',stage:'graphics lost',f:'-',st:'-'});localStorage.setItem('sr_glitch',JSON.stringify(G.slice(-8)));}catch(_){}
+    clearTimeout(glT);glT=setTimeout(()=>{let o=document.getElementById('glLost');if(!o){o=document.createElement('div');o.id='glLost';o.textContent='The graphics were reset by the device. Tap or press any button to reload.';o.style.cssText='position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:#0d0a18;color:#fff;font:600 22px system-ui,sans-serif';const go=()=>location.reload();o.onclick=go;addEventListener('keydown',go,{once:true});(function pp(){const g=navigator.getGamepads?[...navigator.getGamepads()]:[];if(g.some(p=>p&&p.buttons.some(b=>b.pressed)))return go();requestAnimationFrame(pp);})();document.body.appendChild(o);}},4000);},false);
+  cv.addEventListener('webglcontextrestored',()=>{clearTimeout(glT);const o=document.getElementById('glLost');if(o)o.remove();
+    scene.traverse(o=>{const ms=o.material?(Array.isArray(o.material)?o.material:[o.material]):[];for(const m of ms){m.needsUpdate=true;for(const key in m){const v=m[key];if(v&&v.isTexture)v.needsUpdate=true;}}});},false);}
 const scene=new THREE.Scene();
 const cam=new THREE.PerspectiveCamera(68,1,0.5,3200);
 const settings={fx:true,muted:false,music:true,cc:100,musVol:.8,sfxVol:.8,shake:true,debug:false,autoGas:true,dual:true};let NP=1,p1Dev='kb';
@@ -2354,7 +2362,7 @@ function pollPad(){
     else if(state==='stats'){if(e('b')||e('start'))closeStats();if(e('l')||e('power'))statsTab(-1);if(e('r')||e('hop'))statsTab(1);if(e('u'))statsMove(-1);if(e('d'))statsMove(1);if(e('a'))statsOpen();if(e('x'))toggleHFilt();if(e('y'))watchSel();}
     else if(state==='results'){if(e('a'))goRace();if(e('b'))goSelect();if(e('y'))goTracks();if(e('x'))saveReplay($('saveRpBtn'));}
     else if(state==='replay'){if(e('l'))rpPov(-1);if(e('r'))rpPov(1);if(e('a'))rpPlay();if(e('power'))rpRew();if(e('hop'))rpFF();if(e('y'))rpRestart();if(e('x'))rpCam();if(e('b')||e('start'))rpExit();}
-    else if(state==='paused'){if(e('start')||e('b'))togglePause();else if(e('x'))$('restartBtn').onclick();else if(e('y'))$('quitBtn').onclick();}
+    else if(state==='paused'){if(e('start')||e('b'))togglePause();else if(e('x'))$('restartBtn').onclick();else if(e('y'))$('quitBtn').onclick();else if(e('sel'))physOpenModal();}
     else{if(e('start'))togglePause();const h=humanFor(id);if(h){const I=h.inp;if(e('sel'))cycleView(h);if(e('item'))I.item=true;if(e('power'))I.power=true;if(e('hop'))I.hop=true;if(e('y'))I.back=true;}}
     if(hadE&&(state==='paused'||state==='results'||state==='cup'||state==='stats'||state==='opts'||state==='replay'||state==='select'||state==='title'||state==='tracks'))break;
   }
@@ -2769,19 +2777,20 @@ const PDEF=[
  ['bump','Kart-to-kart bounciness',1.65,1,3,.01],
  ['time','Game speed',1,.25,2,.05]];
 const PHYS={};for(const d of PDEF)if(d.length>1)PHYS[d[0]]=d[2];
-try{const sv=JSON.parse(localStorage.getItem('sr_phys')||'{}');for(const k in sv)if(k in PHYS&&typeof sv[k]==='number')PHYS[k]=sv[k];}catch(e){}
+function physClamp(k,v){const d=PDEF.find(x=>x[0]===k);return d&&d.length>1?clamp(v,d[3],d[4]):v;}
+try{const sv=JSON.parse(localStorage.getItem('sr_phys')||'{}');for(const k in sv)if(k in PHYS&&typeof sv[k]==='number'&&isFinite(sv[k]))PHYS[k]=physClamp(k,sv[k]);}catch(e){}
 function physSave(){try{const o={};for(const d of PDEF)if(d.length>1&&PHYS[d[0]]!==d[2])o[d[0]]=PHYS[d[0]];localStorage.setItem('sr_phys',JSON.stringify(o));}catch(e){}}
-function physText(){const ch=PDEF.filter(d=>d.length>1&&PHYS[d[0]]!==d[2]);if(!ch.length)return 'Scary Racers physics: all defaults';return 'Scary Racers physics:\n'+ch.map(d=>`${d[0]} = ${+PHYS[d[0]].toFixed(4)}   (${d[1]}, default ${d[2]})`).join('\n');}
+function physText(){const ch=PDEF.filter(d=>d.length>1&&PHYS[d[0]]!==d[2]);const gl=(typeof GLITCH!=='undefined'&&GLITCH.length)?'\n\nGlitches recovered:\n'+GLITCH.map(e=>`${e.t} ${e.trk} ${e.who} [${e.stage}] bad:${e.f} state:${e.st||'-'}`).join('\n'):'';if(!ch.length)return 'Scary Racers physics: all defaults'+gl;return 'Scary Racers physics:\n'+ch.map(d=>`${d[0]} = ${+PHYS[d[0]].toFixed(4)}   (${d[1]}, default ${d[2]})`).join('\n')+gl;}
 let physEl=null;
 function physBuild(){const el=document.createElement('div');el.id='physPanel';el.hidden=true;
-  let h='<div class="ph-head"><b>Physics tuning</b><span class="ph-k">` to close</span></div><div class="ph-live" id="phLive">—</div><div class="ph-btns"><button data-a="copy">Copy changed values</button><button data-a="reset">Reset all</button><button data-a="close">Close</button></div><textarea id="phOut" readonly hidden></textarea><div class="ph-list">';
+  let h='<div class="ph-head"><b>Physics tuning</b><span class="ph-k">` or B to close</span></div><div class="ph-live" id="phLive">—</div><div class="ph-btns"><button data-a="copy">Copy changed values</button><button data-a="reset">Reset all</button><button data-a="close">Close</button></div><textarea id="phOut" readonly hidden></textarea><div class="ph-list">';
   for(const d of PDEF){if(d.length===1){h+=`<div class="ph-grp">${d[0]}</div>`;continue;}const [k,l,df,mn,mx,stp]=d;
     h+=`<label class="ph-row" data-k="${k}"><span class="ph-l">${l}<i>default ${df}</i></span><span class="ph-c"><input type="range" min="${mn}" max="${mx}" step="${stp}" value="${PHYS[k]}"><input type="number" min="${mn}" max="${mx}" step="${stp}" value="${PHYS[k]}"><button type="button" class="ph-r" title="Reset">↺</button></span></label>`;}
   h+='</div><p class="ph-note">Changes apply instantly to every racer, bots included, and are remembered on this device. Tap “Copy changed values” and paste them to Claude.</p>';
   el.innerHTML=h;document.body.appendChild(el);
   const mark=row=>{const k=row.dataset.k,d=PDEF.find(x=>x[0]===k);row.classList.toggle('chg',PHYS[k]!==d[2]);};
   el.querySelectorAll('.ph-row').forEach(row=>{const k=row.dataset.k,[rg,nb]=row.querySelectorAll('input'),d=PDEF.find(x=>x[0]===k);
-    const set=v=>{v=+v;if(!isFinite(v))return;PHYS[k]=v;rg.value=v;nb.value=+v.toFixed(4);mark(row);physSave();dualSendPhys();};
+    const set=v=>{v=+v;if(!isFinite(v))return;v=physClamp(k,v);PHYS[k]=v;rg.value=v;nb.value=+v.toFixed(4);mark(row);physSave();dualSendPhys();};
     rg.addEventListener('input',()=>set(rg.value));nb.addEventListener('change',()=>set(nb.value));row.querySelector('.ph-r').addEventListener('click',e=>{e.preventDefault();set(d[2]);});mark(row);});
   el.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const a=b.dataset.a;
     if(a==='close')physToggle(false);
@@ -2790,10 +2799,27 @@ function physBuild(){const el=document.createElement('div');el.id='physPanel';el
       const sel=()=>{out.focus();out.select();};try{navigator.clipboard.writeText(t).then(()=>{b.textContent='Copied!';setTimeout(()=>b.textContent='Copy changed values',1400);},sel);}catch(_){sel();}}});
   for(const ev of ['keydown','keyup'])el.addEventListener(ev,e=>{if(e.code!=='Backquote')e.stopPropagation();});
   return el;}
-function physToggle(on){if(!physEl)physEl=physBuild();physEl.hidden=on===undefined?!physEl.hidden:!on;if(physEl.hidden&&document.activeElement&&physEl.contains(document.activeElement))document.activeElement.blur();}
+function physToggle(on){if(!physEl)physEl=physBuild();physEl.hidden=on===undefined?!physEl.hidden:!on;if(physEl.hidden&&physModal)physModal='closing';physEl.classList.toggle('modal',!physEl.hidden&&!!physModal);if(physEl.hidden&&document.activeElement&&physEl.contains(document.activeElement))document.activeElement.blur();}
 function physLive(){if(!physEl||physEl.hidden)return;const k=humans[0]&&humans[0].k||player;if(!k||!k.vel)return;const sh=Math.sin(k.heading),ch=Math.cos(k.heading),vF=k.vel.x*sh+k.vel.z*ch,vR=-k.vel.x*ch+k.vel.z*sh;
   const t=`Speed ${Math.hypot(k.vel.x,k.vel.z).toFixed(1)} / top ${(k.topBase||0).toFixed(1)} · slide ${Math.abs(vR).toFixed(1)} · ${k.grounded?'ground':'air '+(k.airT||0).toFixed(2)+'s'}${k.drift?' · DRIFT':''}${k.slideT>0?' · skid '+k.slideT.toFixed(2):''}`;
   const L=physEl.querySelector('#phLive');if(L.textContent!==t)L.textContent=t;}
+/* opened from a menu, the panel takes the controller: d-pad/stick up-down picks a row, left-right changes it, A presses a button, X resets the row, B closes */
+let physModal=false;const phN={i:0,hold:{},t:{}};
+function physOpenModal(){physModal='open';physToggle(true);phN.i=0;phN.hold={a:true,sel:true,b:true};physMark();}
+function physItems(){return physEl?[...physEl.querySelectorAll('.ph-btns button,.ph-row')]:[];}
+function physMark(){const it=physItems();phN.i=clamp(phN.i,0,it.length-1);it.forEach((e,j)=>e.classList.toggle('ph-sel',j===phN.i));const c=it[phN.i];if(c)c.scrollIntoView({block:'nearest'});}
+function physNav(){let gp=null;try{for(const g of navigator.getGamepads?navigator.getGamepads():[])if(g&&g.connected){gp=g;break;}}catch(e){}
+  const bt=i=>!!(gp&&gp.buttons[i]&&(gp.buttons[i].pressed||gp.buttons[i].value>.35)),ay=gp?gp.axes[1]||0:0,ax=gp?gp.axes[0]||0:0;
+  const now={u:bt(12)||ay<-.5,d:bt(13)||ay>.5,l:bt(14)||ax<-.5,r:bt(15)||ax>.5,a:bt(0),b:bt(1),x:bt(2),sel:bt(8)};
+  if(physModal==='closing'){if(!Object.values(now).some(Boolean))physModal=false;return;}
+  const T=performance.now(),hit=k=>{if(!now[k]){phN.hold[k]=false;return false;}if(phN.hold[k]===true)return false;if(!phN.hold[k]){phN.hold[k]=1;phN.t[k]=T+350;return true;}if(k.length===1&&'udlr'.includes(k)&&T>=phN.t[k]){phN.t[k]=T+70;return true;}return false;};
+  for(const k in now)if(!now[k]&&phN.hold[k]===true)phN.hold[k]=false;
+  const it=physItems(),cur=it[phN.i];
+  if(hit('u')){phN.i--;physMark();}if(hit('d')){phN.i++;physMark();}
+  for(const [k,dir] of [['l',-1],['r',1]])if(hit(k)&&cur){if(cur.classList.contains('ph-row')){const rg=cur.querySelector('input[type=range]');const st=+rg.step||.01;rg.value=+rg.value+dir*st;rg.dispatchEvent(new Event('input'));}else{phN.i=clamp(phN.i+dir,0,it.length-1);physMark();}}
+  if(hit('a')&&cur){if(cur.tagName==='BUTTON')cur.click();}
+  if(hit('x')&&cur&&cur.classList.contains('ph-row'))cur.querySelector('.ph-r').click();
+  if(hit('b')||hit('sel'))physToggle(false);}
 let physPadPrev=false;
 function physPad(){let both=false;try{for(const g of navigator.getGamepads?navigator.getGamepads():[]){if(g&&g.buttons[10]&&g.buttons[11]&&g.buttons[10].pressed&&g.buttons[11].pressed)both=true;}}catch(e){}if(both&&!physPadPrev)physToggle();physPadPrev=both;}
 /* ---- dual screen: a second copy of the page opened with #companion becomes the bottom-screen display ---- */
@@ -2802,7 +2828,7 @@ try{DUAL.bc=new BroadcastChannel('scary-racers-dual');}catch(e){}
 function dualSendTrack(){if(!DUAL.bc||!N)return;const pts=[];for(let i=0;i<N;i+=4)pts.push([Math.round(TX[i]*10)/10,Math.round(TZ[i]*10)/10]);
   DUAL.bc.postMessage({t:'trk',id:TRK&&TRK.id,name:TRK&&TRK.name,pts,start:[TX[START],TZ[START]]});DUAL.trkSent=TRK;}
 function dualSendPhys(){if(DUAL.bc)try{DUAL.bc.postMessage({t:'pdef',defs:PDEF,vals:PHYS});}catch(e){}}
-function physSet(k,v){if(!(k in PHYS)||!isFinite(v))return;PHYS[k]=v;physSave();if(physEl){const row=physEl.querySelector(`.ph-row[data-k="${k}"]`);if(row){const [rg,nb]=row.querySelectorAll('input');rg.value=v;nb.value=+(+v).toFixed(4);const d=PDEF.find(x=>x[0]===k);row.classList.toggle('chg',v!==d[2]);}}}
+function physSet(k,v){if(!(k in PHYS)||!isFinite(v))return;v=physClamp(k,v);PHYS[k]=v;physSave();if(physEl){const row=physEl.querySelector(`.ph-row[data-k="${k}"]`);if(row){const [rg,nb]=row.querySelectorAll('input');rg.value=v;nb.value=+(+v).toFixed(4);const d=PDEF.find(x=>x[0]===k);row.classList.toggle('chg',v!==d[2]);}}}
 if(DUAL.bc)DUAL.bc.onmessage=e=>{const m=e.data||{};if(m.t==='hello'){DUAL.hb=performance.now();dualSendTrack();dualSendPhys();}
   else if(m.t==='hb')DUAL.hb=performance.now();
   else if(m.t==='phys'){physSet(m.k,+m.v);}
@@ -3260,6 +3286,18 @@ function stepEnts(dt){
         if(e.owner)e.owner.pumpkins=Math.max(0,(e.owner.pumpkins||1)-1);}}
     if(dead){scene.remove(e.m);ents.splice(i,1);}}
 }
+/* safety net: a racer whose numbers went invalid (NaN) vanishes and blacks out the camera; put it back on the road and log it */
+let GLITCH=[];try{GLITCH=JSON.parse(localStorage.getItem('sr_glitch')||'[]');}catch(e){}
+function kBad(k){return !(isFinite(k.pos.x)&&isFinite(k.pos.y)&&isFinite(k.pos.z)&&isFinite(k.vel.x)&&isFinite(k.vel.y)&&isFinite(k.vel.z)&&isFinite(k.heading)&&isFinite(k.steerIn)&&Math.abs(k.pos.y)<1e5&&Math.abs(k.pos.x)<1e6&&Math.abs(k.pos.z)<1e6);}
+function kGuard(k,stage){if(!kBad(k))return;
+  const e={t:new Date().toISOString().slice(0,16),trk:(TRK&&TRK.name)||'?',who:k.def.name+(k.isPlayer?' (you)':''),stage,
+    f:['pos.x','pos.y','pos.z','vel.x','vel.y','vel.z','heading','steerIn'].filter(n=>{const [a,b]=n.split('.');const v=b?k[a][b]:k[a];return !isFinite(v);}).join(','),
+    st:[k.drift?'drift':'',k.slideT>0?'slide':'',k.charge?'charge':'',k.beetle?'beetle':'',k.pull?'pull':'',k.stick?'stick':'',k.strafe?'strafe':'',k.aim?'aim':'',k.flip>0?'flip':'',k.spin>0?'spin':'',k.inPool?'pool':'',k.inWater?'water':''].filter(Boolean).join(',')};
+  GLITCH.push(e);GLITCH=GLITCH.slice(-8);try{localStorage.setItem('sr_glitch',JSON.stringify(GLITCH));}catch(_){}console.warn('Scary Racers glitch recovered',e);
+  if(isFinite(k.rp0x)&&isFinite(k.rp0y)&&isFinite(k.rp0z)&&isFinite(k.rh0))k.pos.set(k.rp0x,k.rp0y,k.rp0z),k.heading=k.rh0;
+  k.vel.set(0,0,0);k.steerIn=0;k.suspV=0;k.drift=null;k.slideT=0;k.pull=null;k.beetle=false;k.stick=null;k.aim=null;k.charge=null;k.stakeRun=null;k.strafe=null;
+  if(!isFinite(k.heading))k.heading=0;let i=k.lastGood;if(!(i>=0&&i<N))i=(k.idx>=0&&k.idx<N)?k.idx:0;rescueTo(k,i|0);k.rescuing=false;k.fadeOut=.6;
+  if(k.human&&k.human.cam){const c=k.human.cam;c.snap=true;}}
 function step(dt){
   if(state==='countdown'&&introT>0){introT-=dt;}
   else if(state==='countdown'){countT-=dt;const n=Math.ceil(countT);if(n<lastBeep&&n>0){lastBeep=n;showMsg(String(n),800);SFX.beep();}
@@ -3271,8 +3309,9 @@ function step(dt){
   else if(state==='race'||state==='finished')raceTime+=dt;
   if(doom){doom.t-=dt;if(doom.t<=0)doom=null;}
   for(const k of racers){k.rp0x=k.pos.x;k.rp0y=k.pos.y;k.rp0z=k.pos.z;k.rh0=k.heading;k.pv0x=k.vel.x;k.pv0y=k.vel.y;k.pv0z=k.vel.z;}
-  for(const k of racers)stepRacer(k,dt);
-  collideRacers();stepEnts(dt);projHits();stepHaz(dt);stepSkels(dt);stepArctic(dt);stepHotel(dt);stepYeti(dt);stepWind(dt);stepDragon(dt);stepTraffic(dt);stepTrees(dt);recTick(dt);stepSpiders(dt);stepDrops(dt,raceTime);stepNewPowers(dt);
+  for(const k of racers){stepRacer(k,dt);kGuard(k,'move');}
+  collideRacers();for(const k of racers)kGuard(k,'bump');stepEnts(dt);projHits();stepHaz(dt);stepSkels(dt);stepArctic(dt);stepHotel(dt);stepYeti(dt);stepWind(dt);stepDragon(dt);stepTraffic(dt);stepTrees(dt);recTick(dt);stepSpiders(dt);stepDrops(dt,raceTime);stepNewPowers(dt);
+  for(const k of racers)kGuard(k,'world');
   for(const k of racers){const ax=(k.vel.x-k.pv0x)/dt,ay=(k.vel.y-k.pv0y)/dt,az=(k.vel.z-k.pv0z)/dt;k.phAX=ax;k.phAZ=az;k.phAY=Math.max(k.phAYm||0,ay);k.phAYm=k.phAY;}
   for(const g of gems)if(!g.on&&!g.gold){g.t-=dt;if(g.t<=0)g.on=true;}
   {const ml=racers.reduce((m,k)=>Math.max(m,k.lap||0),0);if(ml!==goldLap){goldLap=ml;rollGold();}}
@@ -3472,6 +3511,7 @@ const OPTS=[
   {k:'autoGas',l:'Touch: auto-accelerate',tog:1},
   ...((window.ScaryNative||(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()))?[{k:'dual',l:'Second screen: map and standings',tog:1}]:[]),
   {k:'debug',l:'Debug mode',tog:1},
+  {l:'Physics tuning',phys:1},
   {sep:1},
   {l:'Erase time trial records',erase:'tt',done:'Time trial records erased.'},
   {l:'Erase saved replays',erase:'rp',done:'Saved replays erased.'},
@@ -3494,7 +3534,7 @@ function optMove(d){const n=oRows().length;optSel=(optSel+d+n)%n;optArm=-1;optDo
 function optAdj(d){const o=oRows()[optSel];optArm=-1;if(o.vol){settings[o.k]=Math.round(clamp(settings[o.k]+d*.1,0,1)*10)/10;if(o.k==='musVol'&&settings[o.k]>0)settings.music=true;if(o.k==='sfxVol'&&settings[o.k]>0)settings.muted=false;applyVol();saveSettings();SFX.gem&&SFX.gem();}
   else if(o.tog)optTog(o);renderOpts();}
 function optTog(o){settings[o.k]=!settings[o.k];saveSettings();if(o.k==='fx')resize();if(o.k==='autoGas')document.body.classList.toggle('autogas',settings.autoGas);if(o.k==='dual')nativeDual();SFX.gem&&SFX.gem();}
-function optAct(){const o=oRows()[optSel];if(o.back){closeOpts();return;}if(o.vol){optAdj(settings[o.k]>=1?-10:1);return;}if(o.tog){optTog(o);renderOpts();return;}
+function optAct(){const o=oRows()[optSel];if(o.back){closeOpts();return;}if(o.phys){physOpenModal();return;}if(o.vol){optAdj(settings[o.k]>=1?-10:1);return;}if(o.tog){optTog(o);renderOpts();return;}
   if(o.erase){if(optArm!==optSel){optArm=optSel;SFX.deny&&SFX.deny();renderOpts();return;}optArm=-1;optDone=optSel;eraseData(o.erase);SFX.wreck&&SFX.wreck();renderOpts();}}
 function rdbClear(){return RDB.open().then(db=>new Promise(res=>{const t=db.transaction('replays','readwrite');t.objectStore('replays').clear();t.oncomplete=()=>res();t.onerror=()=>res();})).catch(()=>{});}
 function eraseData(w){
@@ -3683,7 +3723,7 @@ let prevState='race';
 function togglePause(){if(state==='paused'){state=prevState;$('pause').hidden=true;}else if(state==='race'||state==='countdown'||state==='finished'){prevState=state;state='paused';$('pause').hidden=false;syncToggles();$('resumeBtn').focus();}}
 function syncToggles(){$('musBtn').textContent=settings.music?'On':'Off';$('fxBtn').textContent=settings.fx?'On':'Off';$('sndBtn').textContent=settings.muted?'Off':'On';}
 document.querySelectorAll('.pauseBtn').forEach(b=>b.onclick=togglePause);$('resumeBtn').onclick=togglePause;
-$('restartBtn').onclick=()=>trans('chk',()=>{$('pause').hidden=true;startRace();});$('quitBtn').onclick=()=>trans('white',()=>{$('pause').hidden=true;toTitle();});
+$('restartBtn').onclick=()=>trans('chk',()=>{$('pause').hidden=true;startRace();});$('quitBtn').onclick=()=>trans('white',()=>{$('pause').hidden=true;toTitle();});$('physBtn').onclick=()=>physOpenModal();
 $('fxBtn').onclick=()=>{settings.fx=!settings.fx;saveSettings();resize();syncToggles();};
 $('musBtn').onclick=()=>{settings.music=!settings.music;saveSettings();applyVol();syncToggles();};
 $('sndBtn').onclick=()=>{settings.muted=!settings.muted;saveSettings();applyVol();syncToggles();};
@@ -3859,6 +3899,7 @@ function syncKart(k,dt,t){
 }
 function raceCam(h,dt){
   const k=h.k,C=h.cam,sp=Math.hypot(k.vel.x,k.vel.z),camPos=C.pos,camLook=C.look;if(camSnap){HU.forEach(o=>o.cam.snap=true);camSnap=false;}
+    if(!isFinite(C.yaw)||!isFinite(camPos.x+camPos.y+camPos.z)||!isFinite(camLook.x+camLook.y+camLook.z))C.snap=true;
     if(C.snap)C.yaw=k.heading;
     C.fin=k.finished&&state!=='countdown'?(C.fin||0)+dt:0;const fz=smooth(0,1.6,C.fin);
     const tyaw=(k.spin>0||k.wrecked>0||k.flip>0||fz>0)?C.yaw:k.heading;
@@ -3932,7 +3973,7 @@ function updateWorld(dt,t){
 let last=performance.now(),acc=0,interp=false;
 function frame(now){
   requestAnimationFrame(frame);const dt=clamp((now-last)/1000,0,.1);last=Math.max(last,now);const t=now/1000;
-  pollPad();physPad();physLive();dualTick();
+  if(physModal)physNav();else pollPad();physPad();physLive();dualTick();
   if(state==='countdown'||state==='race'||state==='finished'){acc+=dt*PHYS.time;let n=0;while(acc>=STEP&&n<6){step(STEP);acc-=STEP;n++;}if(n===6)acc=0;
     const al=clamp(acc/STEP,0,1);for(const k of racers){if(k.rp0x==null)continue;const dx=k.pos.x-k.rp0x,dy=k.pos.y-k.rp0y,dz=k.pos.z-k.rp0z;if(dx*dx+dy*dy+dz*dz>36)continue;
       k.rpS={x:k.pos.x,y:k.pos.y,z:k.pos.z,h:k.heading};k.pos.set(k.rp0x+dx*al,k.rp0y+dy*al,k.rp0z+dz*al);k.heading=k.rh0+wrapA(k.heading-k.rh0)*al;}
