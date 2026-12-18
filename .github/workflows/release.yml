@@ -113,3 +113,48 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "v${{ needs.release.outputs.version }}" --draft=false --latest
+
+  itch:
+    # Uploads the same builds to https://keithburgungames.itch.io/scary-racers with butler.
+    # Needs a BUTLER_API_KEY repository secret (itch.io > Settings > API keys).
+    needs: [release, publish]
+    if: needs.release.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    env:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+      ITCH_TARGET: keithburgungames/scary-racers
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for the itch.io key
+        id: key
+        run: |
+          if [ -n "$BUTLER_API_KEY" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "::warning::No BUTLER_API_KEY secret, so nothing was uploaded to itch.io."; echo "ok=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build the browser version
+        if: steps.key.outputs.ok == 'true'
+        run: npm ci && npm run build:web
+      - name: Get the Windows and Android builds
+        if: steps.key.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=${{ needs.release.outputs.version }}
+          mkdir -p itch/windows itch/android
+          gh release download "v$V" -p "ScaryRacers-Setup-$V.exe" -D itch/windows
+          gh release download "v$V" -p "ScaryRacers-$V.apk" -D itch/android
+      - name: Install butler
+        if: steps.key.outputs.ok == 'true'
+        run: |
+          curl -sSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler && chmod +x butler/butler && echo "$PWD/butler" >> "$GITHUB_PATH"
+      - name: Upload to itch.io
+        if: steps.key.outputs.ok == 'true'
+        run: |
+          V=${{ needs.release.outputs.version }}
+          butler push dist "$ITCH_TARGET:html5" --userversion "$V"
+          butler push itch/windows "$ITCH_TARGET:windows" --userversion "$V"
+          butler push itch/android "$ITCH_TARGET:android" --userversion "$V"

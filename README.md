@@ -18,6 +18,10 @@ Both installed versions check GitHub Releases for a newer version and show an **
 
 GitHub Actions (`.github/workflows/release.yml`) notices the new version, builds the Windows installer and Android APK, and publishes them as release `v0.2.0`. Pushes that don't change the version build nothing. Installed copies offer the update on their next launch.
 
+### itch.io
+
+Each release is also uploaded to https://keithburgungames.itch.io/scary-racers (channels `html5`, `windows` and `android`) when the repository has a `BUTLER_API_KEY` secret, an API key from itch.io > Settings > API keys.
+
 ### Android signing
 
 Android updates only install over an existing copy when every release is signed with the same key. The workflow reads it from three repository secrets:
