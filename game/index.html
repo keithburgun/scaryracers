@@ -3510,7 +3510,7 @@ const OPTS=[
   {k:'fx',l:'PS1 effects',tog:1},
   {k:'autoGas',l:'Touch: auto-accelerate',tog:1},
   ...((window.ScaryNative||(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()))?[{k:'dual',l:'Second screen: map and standings',tog:1}]:[]),
-  ...((window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?[{l:'Swap screens (game ↔ map)',swap:1,done:'Moving the game…'}]:[]),
+  ...((window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?[{l:'Swap screens (game ↔ map)',swap:1},{l:'Flip game screen (if upside down)',flip:1}]:[]),
   {k:'debug',l:'Debug mode',tog:1},
   {l:'Physics tuning',phys:1},
   {sep:1},
@@ -3535,7 +3535,7 @@ function optMove(d){const n=oRows().length;optSel=(optSel+d+n)%n;optArm=-1;optDo
 function optAdj(d){const o=oRows()[optSel];optArm=-1;if(o.vol){settings[o.k]=Math.round(clamp(settings[o.k]+d*.1,0,1)*10)/10;if(o.k==='musVol'&&settings[o.k]>0)settings.music=true;if(o.k==='sfxVol'&&settings[o.k]>0)settings.muted=false;applyVol();saveSettings();SFX.gem&&SFX.gem();}
   else if(o.tog)optTog(o);renderOpts();}
 function optTog(o){settings[o.k]=!settings[o.k];saveSettings();if(o.k==='fx')resize();if(o.k==='autoGas')document.body.classList.toggle('autogas',settings.autoGas);if(o.k==='dual')nativeDual();SFX.gem&&SFX.gem();}
-function optAct(){const o=oRows()[optSel];if(o.back){closeOpts();return;}if(o.phys){physOpenModal();return;}if(o.swap){optDone=optSel;renderOpts();try{saveSettings();window.Capacitor.Plugins.ScaryUpdater.swapScreens();}catch(e){}return;}if(o.vol){optAdj(settings[o.k]>=1?-10:1);return;}if(o.tog){optTog(o);renderOpts();return;}
+function optAct(){const o=oRows()[optSel];if(o.back){closeOpts();return;}if(o.phys){physOpenModal();return;}if(o.flip){try{window.Capacitor.Plugins.ScaryUpdater.flipScreen();}catch(e){}SFX.gem&&SFX.gem();return;}if(o.swap){optDone=optSel;renderOpts();try{saveSettings();window.Capacitor.Plugins.ScaryUpdater.swapScreens();}catch(e){}return;}if(o.vol){optAdj(settings[o.k]>=1?-10:1);return;}if(o.tog){optTog(o);renderOpts();return;}
   if(o.erase){if(optArm!==optSel){optArm=optSel;SFX.deny&&SFX.deny();renderOpts();return;}optArm=-1;optDone=optSel;eraseData(o.erase);SFX.wreck&&SFX.wreck();renderOpts();}}
 function rdbClear(){return RDB.open().then(db=>new Promise(res=>{const t=db.transaction('replays','readwrite');t.objectStore('replays').clear();t.oncomplete=()=>res();t.onerror=()=>res();})).catch(()=>{});}
 function eraseData(w){

@@ -89,6 +89,15 @@ public class UpdaterPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void flipScreen(PluginCall call) {
+        if (getActivity() instanceof MainActivity) {
+            final MainActivity m = (MainActivity) getActivity();
+            m.runOnUiThread(m::flipScreen);
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
     public void swapScreens(PluginCall call) {
         if (getActivity() instanceof MainActivity) {
             final MainActivity m = (MainActivity) getActivity();

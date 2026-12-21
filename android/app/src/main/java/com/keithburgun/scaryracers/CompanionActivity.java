@@ -16,6 +16,7 @@ public class CompanionActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        MainActivity.lockOrientation(this, false);
         current = this;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         wv = MainActivity.makeCompanionView(this);

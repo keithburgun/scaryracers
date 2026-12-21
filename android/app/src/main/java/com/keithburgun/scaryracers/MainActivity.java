@@ -48,23 +48,67 @@ public class MainActivity extends BridgeActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         goImmersive();
         displays = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
-        // the player can choose which screen the game runs on ("Swap screens" in Options); honour it at launch
+        applyOrientation();
+        // Which screen the game runs on: by default the second (top) screen, with the map and standings on the main one.
+        // "Swap screens" in Options flips this and it is remembered.
         if (!getIntent().getBooleanExtra("srMoved", false)) {
-            int want = getSharedPreferences("scary", MODE_PRIVATE).getInt("mainDisplay", -1);
+            final Display want = wantedDisplay();
             Display mine = getWindowManager().getDefaultDisplay();
-            Display d = want >= 0 ? displays.getDisplay(want) : null;
-            if (d != null && d.isValid() && mine != null && mine.getDisplayId() != want) {
-                getWindow().getDecorView().post(() -> relaunchOn(want));
+            if (want != null && mine != null && mine.getDisplayId() != want.getDisplayId()) {
+                final int id = want.getDisplayId();
+                getWindow().getDecorView().post(() -> relaunchOn(id));
             }
         }
+    }
+
+    private android.content.SharedPreferences prefs() { return getSharedPreferences("scary", MODE_PRIVATE); }
+
+    /** The display the game should be on, or null if there is only one screen. */
+    private Display wantedDisplay() {
+        if (displays == null) return null;
+        Display other = otherDisplay(Display.DEFAULT_DISPLAY);
+        if (other == null) return null;
+        boolean onMain = prefs().getBoolean("gameOnMain", false);
+        return onMain ? displays.getDisplay(Display.DEFAULT_DISPLAY) : other;
+    }
+
+    /** Lock the game to its screen's own landscape direction rather than following the motion sensor,
+     *  which on a two-screen device belongs to the main screen and can turn the other one upside down.
+     *  "Flip game screen" in Options turns it 180 degrees if it still comes out wrong. */
+    void applyOrientation() { lockOrientation(this, prefs().getBoolean("flip", false)); }
+
+    static void lockOrientation(android.app.Activity act, boolean flip) {
+        try {
+            Display d = act.getWindowManager().getDefaultDisplay();
+            int o;
+            if (d == null || d.getDisplayId() == Display.DEFAULT_DISPLAY) {
+                o = flip ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+            } else {
+                android.graphics.Point sz = new android.graphics.Point();
+                d.getRealSize(sz);
+                int rot = d.getRotation();
+                boolean sideways = rot == android.view.Surface.ROTATION_90 || rot == android.view.Surface.ROTATION_270;
+                boolean naturalLandscape = sideways ? sz.y > sz.x : sz.x >= sz.y;
+                if (flip) o = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE;
+                else o = naturalLandscape ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_NOSENSOR : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+            }
+            act.setRequestedOrientation(o);
+        } catch (Exception e) { }
+    }
+
+    void flipScreen() {
+        prefs().edit().putBoolean("flip", !prefs().getBoolean("flip", false)).apply();
+        applyOrientation();
     }
 
     /** Move the game to the other screen (and the map/standings to this one), and remember the choice. */
     void swapScreens() {
         if (displays == null) return;
-        Display t = pickSecondDisplay();
+        Display mine = getWindowManager().getDefaultDisplay();
+        boolean nowOnMain = mine == null || mine.getDisplayId() == Display.DEFAULT_DISPLAY;
+        Display t = nowOnMain ? otherDisplay(Display.DEFAULT_DISPLAY) : displays.getDisplay(Display.DEFAULT_DISPLAY);
         if (t == null) return;
-        getSharedPreferences("scary", MODE_PRIVATE).edit().putInt("mainDisplay", t.getDisplayId()).apply();
+        prefs().edit().putBoolean("gameOnMain", !nowOnMain).putBoolean("flip", false).apply();
         relaunchOn(t.getDisplayId());
     }
 
@@ -219,7 +263,11 @@ public class MainActivity extends BridgeActivity {
 
     private Display pickSecondDisplay() {
         Display mine = getWindowManager().getDefaultDisplay();
-        int myId = mine == null ? Display.DEFAULT_DISPLAY : mine.getDisplayId();
+        return otherDisplay(mine == null ? Display.DEFAULT_DISPLAY : mine.getDisplayId());
+    }
+
+    private Display otherDisplay(int myId) {
+        if (displays == null) return null;
         Display best = null;
         for (Display d : displays.getDisplays()) {
             if (d.getDisplayId() == myId || !d.isValid()) continue;
