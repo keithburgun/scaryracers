@@ -45,6 +45,8 @@ button:focus-visible{outline:calc(3*var(--u)) solid var(--teal);outline-offset:c
 .pip.cost{border-color:var(--gold)}
 .pip.cost.on{box-shadow:0 0 0 calc(2*var(--u)) var(--gold)}
 .power.ready{border-color:var(--gold)}
+.wgc{display:flex;align-items:center;gap:calc(7*var(--u));margin-left:calc(12*var(--u));padding-left:calc(12*var(--u));border-left:calc(2*var(--u)) solid var(--line);align-self:stretch;font-family:var(--display);font-size:calc(22*var(--u));color:#f4f2ff}
+.wgc i{width:calc(11*var(--u));height:calc(11*var(--u));background:#f4f2ff;transform:rotate(45deg);box-shadow:0 0 calc(6*var(--u)) rgba(244,242,255,.7)}
 .power.ready .pname span{color:var(--gold)}
 .map{position:absolute;right:calc(calc(14*var(--u)) + env(safe-area-inset-right,0px));bottom:calc(calc(14*var(--u)) + env(safe-area-inset-bottom,0px));width:calc(150*var(--u));height:calc(150*var(--u));background:var(--panel);border:calc(3*var(--u)) solid var(--line);box-shadow:calc(4*var(--u)) calc(4*var(--u)) 0 #000}
 
@@ -387,7 +389,7 @@ body:not(:has(#title:not([hidden]))) #verTag{display:none}
   <div class="tr p4" data-h="posBox"><span data-h="pos">4</span><sup data-h="posSuf">th</sup></div>
   <div class="slot" data-h="slot"></div>
   <button class="pauseBtn" aria-label="Pause"><span></span></button>
-  <div class="power" data-h="power"><div class="pkc" data-h="pkc" hidden></div><div class="pwrap"><img class="pico" data-h="pIcon" alt=""><div><div class="pname"><span data-h="pname">Power</span><small data-h="pkey"></small></div><div class="pips" data-h="pips"></div></div></div></div>
+  <div class="power" data-h="power"><div class="pkc" data-h="pkc" hidden></div><div class="pwrap"><img class="pico" data-h="pIcon" alt=""><div><div class="pname"><span data-h="pname">Power</span><small data-h="pkey"></small></div><div class="pips" data-h="pips"></div></div><div class="wgc" title="White gems collected"><i></i><b data-h="wgn">0</b></div></div></div>
   <canvas class="map" data-h="map" width="150" height="150"></canvas>
   <div class="halert" data-h="alert" hidden><span class="arr" data-h="arr">▲</span><span data-h="altxt"></span></div>
   <div class="rearv" data-h="rv" hidden><span data-h="rvl">Rear view</span></div>
@@ -2265,7 +2267,7 @@ function makeRacer(ci){
 function gridRacers(){if(racers.length<2)return;const L=racers.slice();for(let i=L.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[L[i],L[j]]=[L[j],L[i]];}
   if(gameMode==='cup'&&cup&&cup.round>0)L.sort((a,b)=>(cup.pts[a.def.id]||0)-(cup.pts[b.def.id]||0));L.forEach((k,s)=>placeRacer(k,s));}
 function placeRacer(k,slot){const i=(START-10-12*Math.floor(slot/2)+N*2)%N,lat=slot%2?4:-4;k.pos.set(TX[i]+RX[i]*lat,surfY(i,lat)+.05,TZ[i]+RZ[i]*lat);k.vel.set(0,0,0);k.heading=Math.atan2(DX[START],DZ[START]);
-  k.idx=i;k.lastIdx=i;k.prog=((i-START)%N+N)%N-N;k.grid={x:k.pos.x,z:k.pos.z,h:k.heading};k.lap=0;k.coins=0;k.poolT=0;k.prevGY=TY[i];k.grounded=true;k.spin=k.flip=k.invuln=k.boost=0;k.item=null;k.power=0;k.pull=null;k.beetle=false;k.stakeRun=null;k.charge=null;k.joust=false;k.finished=false;k.powerCD=0;k.susp=k.suspV=0;
+  k.idx=i;k.lastIdx=i;k.prog=((i-START)%N+N)%N-N;k.grid={x:k.pos.x,z:k.pos.z,h:k.heading};k.lap=0;k.coins=0;k.wg=0;k.poolT=0;k.prevGY=TY[i];k.grounded=true;k.spin=k.flip=k.invuln=k.boost=0;k.item=null;k.power=0;k.pull=null;k.beetle=false;k.stakeRun=null;k.charge=null;k.joust=false;k.finished=false;k.powerCD=0;k.susp=k.suspV=0;
   k.lane=lat;k.laneT=rand(1,3);k.vis.visible=true;
   k.hp=k.maxHp;k.wrecked=0;k.crashCD=0;k.padCD=0;k.outT=0;k.rescue=0;k.rescuing=false;k.fadeOut=0;k.lastGood=i;k.inWater=false;k.onSurf=true;k.stick=null;k.hopCD=0;k.hopAir=false;k.steerIn=0;k.coastT=0;k.farT=0;k.wasIn=true;k.lastLat=0;k.terrain=false;k.ramCD=0;k.prevH=undefined;k.startPress=null;k.lb=0;k.ammo=0;k.aim=null;k.riot=null;k.stake=null;k.rocketT=0;k.keepMo=0;k.burnCD=0;k.pumpkins=0;k.drift=null;resetOren(k);}
 const ALL=CHARS.map((c,i)=>makeRacer(i));let field=null;
@@ -2734,33 +2736,33 @@ function botTac(k,P,rel){
 /* ---- physics tuning panel (` / ~ key, or L3+R3 on a controller) ---- */
 const PDEF=[
  ['Speed'],
- ['top','Top speed (x kart stat)',1,.5,2,.01],
- ['accel','Acceleration (x kart stat)',1,.3,3,.01],
+ ['top','Top speed (x kart stat)',1.75,.5,2,.01],
+ ['accel','Acceleration (x kart stat)',1.09,.3,3,.01],
  ['brake','Brake strength',45,10,120,1],
  ['revMax','Max reverse speed',14,0,40,1],
- ['coast','Coasting drag (gas off)',.5,0,3,.05],
- ['roll','Rolling drag on road',.1,0,1,.01],
+ ['coast','Coasting drag (gas off)',0.6,0,3,.05],
+ ['roll','Rolling drag on road',0.3,0,1,.01],
  ['overDecay','Over-top-speed slowdown',1.2,.1,6,.05],
- ['slope','Hill effect (uphill slows)',.35,0,1.5,.01],
+ ['slope','Hill effect (uphill slows)',0.25,0,1.5,.01],
  ['Boost'],
  ['boostTop','Boost top speed (x top)',1.45,1,2.5,.01],
  ['boostAcc','Boost push',55,0,150,1],
  ['Steering'],
  ['turn','Turn rate (x kart stat)',1,.3,2.5,.01],
- ['steerResp','Steering response (x kart stat)',1,.2,4,.05],
+ ['steerResp','Steering response (x kart stat)',0.55,.2,4,.05],
  ['under','High-speed understeer',.22,0,.8,.01],
  ['turnSpd','Speed for full turning',14,1,40,1],
- ['airTurn','Turning in the air',.6,0,1.5,.01],
+ ['airTurn','Turning in the air',0.38,0,1.5,.01],
  ['Grip & sliding'],
- ['grip','Tyre grip (sideways)',.86,.1,3,.01],
+ ['grip','Tyre grip (sideways)',0.6,.1,3,.01],
  ['keep','Speed kept when grip bites',.5,0,1,.01],
- ['scrub','Speed lost while sliding',.3,0,1.5,.01],
+ ['scrub','Speed lost while sliding',0.23,0,1.5,.01],
  ['airDrag','Sideways drag in the air',.3,0,3,.05],
- ['iceGrip','Ice grip',.28,.02,1,.01],
+ ['iceGrip','Ice grip',0.25,.02,1,.01],
  ['Drift (hop + steer)'],
- ['driftGrip','Drift grip',.45,.05,1.5,.01],
+ ['driftGrip','Drift grip',0.32,.05,1.5,.01],
  ['driftKeep','Speed kept while drifting',.985,.8,1,.001],
- ['driftSteer','Steer needed to start a drift',.25,0,1,.01],
+ ['driftSteer','Steer needed to start a drift',0.21,0,1,.01],
  ['driftSpd','Min speed to drift',14,0,40,1],
  ['Jumps & landing'],
  ['grav','Gravity',60,20,120,1],
@@ -2771,10 +2773,10 @@ const PDEF=[
  ['slideGrip','Landing skid: grip during skid',.2,0,1,.01],
  ['slideKeep','Landing skid: speed kept',.9,0,1,.01],
  ['hopSlide','Hop-turn skid length (s)',.4,0,1.5,.01],
- ['bounceMin','Landing impact needed to bounce',8,0,40,.5],
+ ['bounceMin','Landing impact needed to bounce',10,0,40,.5],
  ['bounceMax','Max landing bounce',10,0,40,.5],
  ['Bumping & game'],
- ['bump','Kart-to-kart bounciness',1.65,1,3,.01],
+ ['bump','Kart-to-kart bounciness',1.73,1,3,.01],
  ['time','Game speed',1,.25,2,.05]];
 const PHYS={};for(const d of PDEF)if(d.length>1)PHYS[d[0]]=d[2];
 function physClamp(k,v){const d=PDEF.find(x=>x[0]===k);return d&&d.length>1?clamp(v,d[3],d[4]):v;}
@@ -2989,7 +2991,7 @@ function stepRacer(k,dt){
   const icy=!!doom&&doom.owner!==k,rough=k.terrain,ice=k.onIce&&k.grounded,sand=k.onSand&&k.grounded;
   let sh=Math.sin(k.heading),ch=Math.cos(k.heading);
   const vF0=k.vel.x*sh+k.vel.z*ch;
-  const ccK=ccP().k,topBase=st.top*PHYS.top*ccK*k.rubber*(1+.15*k.lb)*(sand?PHYS.sandTop:rough?PHYS.offTop:k.off?.93:1);k.topBase=st.top*PHYS.top*ccK*k.rubber*(1+.15*k.lb);
+  const ccK=ccP().k,wgF=.75+.5*Math.min(50,k.wg||0)/50,topBase=st.top*PHYS.top*wgF*ccK*k.rubber*(1+.15*k.lb)*(sand?PHYS.sandTop:rough?PHYS.offTop:k.off?.93:1);k.topBase=st.top*PHYS.top*wgF*ccK*k.rubber*(1+.15*k.lb);
   const under=1-PHYS.under*clamp(vF0/topBase,0,1.2);
   if(k.drift){const D=k.drift;
     if(!c.hopHeld||locked||Math.hypot(k.vel.x,k.vel.z)<10||vF0<0||k.airT>.5||k.inWater){
@@ -3131,7 +3133,7 @@ function stepRacer(k,dt){
     if(g.gold){g.on=false;g.t=8;k.power=Math.min(maxP(k),k.power+3);burst(g,YEL,10,6,6);if(k.isPlayer){SFX.gold();showMsg('+3 gems',900,'small gold',k);}}
     else if(g.omni){g.on=false;g.t=3;if(gameMode==='tt'){if(k.item==='boost')k.ammo=(k.ammo||1)+1;else{k.item='boost';k.ammo=1;}if(k.isPlayer){SFX.omni();showMsg('+1 boost',800,'small gold',k);}}else if(k.item!=='roll'){k.ammo=0;giveItem(k);if(k.isPlayer)SFX.omni();}burst(g,0xc86bff,6,5,6);}
     else if(g.red){g.on=false;g.t=9;const was=k.power;k.power=Math.min(maxP(k),k.power+2);burst(g,0xff3a4a,8,5,6);if(k.isPlayer){SFX.gold();showMsg('+2 gems',800,'small gold',k);if(was<costOf(k)&&k.power>=costOf(k))tone(1760,.2,'square',.07,2400);}}
-    else{g.on=false;g.t=7;const was=k.power;k.power=Math.min(maxP(k),k.power+1);if(k.isPlayer){SFX.gem();if(was<costOf(k)&&k.power>=costOf(k))tone(1760,.2,'square',.07,2400);}}}}
+    else{g.on=false;g.t=7;k.wg=(k.wg||0)+1;const was=k.power;k.power=Math.min(maxP(k),k.power+1);if(k.isPlayer){SFX.gem();if(was<costOf(k)&&k.power>=costOf(k))tone(1760,.2,'square',.07,2400);}}}}
 }
 function progLap(k,idx){
   let d=idx-k.lastIdx;if(d>N/2)d-=N;if(d<-N/2)d+=N;if(Math.abs(d)>40&&!(k.shortT>0&&Math.abs(d)<N*.45))d=0;k.prog+=d;k.lastIdx=idx;
@@ -3785,6 +3787,7 @@ function hudFor(h){
   if(hc.item!==it){hc.item=it;const key=player.item&&player.item!=='roll'?keyHTML('item',h):'';
     const ic=player.item==='roll'?ICONS[ITEMS[+it[1]]]:player.item?ICONS[player.item]:'';E.slot.innerHTML=ic+`<span class="k">${key}</span>`+(player.item&&player.item!=='roll'&&player.ammo>1?`<span class="cnt">×${player.ammo}</span>`:'');}
   const cd=Math.ceil(player.powerCD),cdTxt=player.strafe?keyHTML('power',h)+' fire · '+Math.ceil(player.strafe.t)+'s':player.potBusy?'Glug…':player.aim?'Aiming':player.charge?keyHTML('power',h)+' to stop':(player.stick||player.riot||player.stakeRun)?'Active':cd>0?'Ready in '+cd+'s':keyHTML('power',h);
+  {const w=player.wg||0;if(hc.wg!==w){hc.wg=w;E.wgn.textContent=w;}}
   const pk=player.power+'|'+costOf(player)+'|'+cd+'|'+(player.strafe?Math.ceil(player.strafe.t):'');if(hc.pips!==pk){hc.pips=pk;const ps=E.pips.children;for(let i=0;i<ps.length;i++)ps[i].className='pip'+(i<player.power?' on':'')+(i===player.def.cost-1?' cost':'');
     E.power.classList.toggle('ready',player.power>=costOf(player)&&cd<=0);setH(h,'pkey',cdTxt);}
   {const on=!!COINS;if(hc.mcOn!==on){hc.mcOn=on;E.mcoin.hidden=!on;if(on&&!E.mcimg.src)E.mcimg.src=MILTON_FACE;}if(on){const H=COINS.holder,im=H===player,st=im?'Businessmen ignore you':H?'Leader: '+H.def.name+' '+H.coins:'Grab the most to stay safe',ck=(player.coins||0)+'|'+st;
