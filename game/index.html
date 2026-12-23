@@ -517,7 +517,7 @@ const CCD={
   100:{k:.85,sk:[1.09,1.14],react:.12,perf:1,gain:2.7,damp:.34,noise:0,blunder:0,lift:0,wander:[-4.5,4.5,1.6,4],seek:1,curv:2.2,smart:1,aim:.96,rb:[1.24,1.12,1.02]},
   /* Hard: driving line trained by search over solo laps on all 8 tracks; tactical item/ability AI */
   150:{k:.85,sk:[1.11,1.16],react:.1,perf:1,gain:3.1,damp:.13,noise:0,blunder:0,lift:0,wander:[-4.5,4.5,1.6,4],seek:1,curv:2.274,smart:1,aim:.96,rb:[1.26,1.13,1.03],tac:1}};
-const BOTD={apxM:2.45,aimA:10.2,aimB:.3,vla:1.8,vtM:1,brM:6.8,omT:.8,omG:.6,omF:.8,dec:28,vmin:11,lnN:.35,lnF:1.1,gIn:22,gOut:22,gemR:.42,crest:1.3,latG:.05,edge:2.6,bkL:1.4,bkU:2.5,bkS:.8};
+const BOTD={apxM:2.45,aimA:10.2,aimB:.3,vla:1.8,vtM:1,brM:3.5,omT:.8,omG:18,omF:.8,dec:28,vmin:11,lnN:.35,lnF:1.1,gIn:22,gOut:12,gemR:.42,crest:1.3,latG:.05,edge:2.6,edgeO:4.2,omO:.9,offV:26,padV:80,rampL:650,bkL:1.4,bkU:2.5,bkS:.8};
 for(const c in CCD)CCD[c]=Object.assign({},BOTD,CCD[c]);
 const CCN={50:'Easy',100:'Medium',150:'Hard'},ccName=c=>CCN[c]||c+'cc';
 const ccP=()=>CCD[settings.cc]||CCD[100];
@@ -2520,9 +2520,11 @@ let BOTK=null,BOTKT=null;
 function botKap(){if(BOTK&&BOTKT===TRK&&BOTK.length===N)return BOTK;const K=new Float32Array(N),w=5;let L=0;for(let i=0;i<N;i++)L+=Math.hypot(TX[(i+1)%N]-TX[i],TZ[(i+1)%N]-TZ[i]);const ds=L/N||1;
   for(let i=0;i<N;i++){const a=(i-w+N)%N,b=(i+w)%N;K[i]=wrapA(Math.atan2(DX[b],DZ[b])-Math.atan2(DX[a],DZ[a]))/(2*w*ds);}
   /* crests: where the road drops away a fast kart takes off and cannot steer. cs[i] is how sharply it drops (0 if flat), kept only where a bend follows, and never on the run-up to a jump */
-  const cs=new Float32Array(N),sl=i=>(TY[(i+4)%N]-TY[(i-4+N)%N])/(8*ds);
-  for(let i=0;i<N;i++){const kv=(sl(i+4)-sl(i-4+N))/(8*ds);if(kv>-.004)continue;let mk=0;for(let q=0;q<50;q+=2)mk=Math.max(mk,Math.abs(K[(i+q)%N]));if(mk<.012)continue;
-    let skip=false;for(const g of GAPS){const d=((g.a-i)%N+N)%N;if(d<90||GAP[i])skip=true;}for(const r of RAMPS)if(i>=r.i0-60&&i<=r.i0+r.L+10)skip=true;if(!skip)cs[i]=-kv;}
+  const cs=new Float32Array(N),sl=(i,w)=>(TY[(i+w)%N]-TY[(i-w+N)%N])/(2*w*ds),kvf=(i,w)=>(sl(i+w,w)-sl(i-w+N,w))/(2*w*ds);
+  for(let i=0;i<N;i++){const kv=Math.min(kvf(i,2),kvf(i,4));if(kv>-.008)continue;let mk=0;for(let q=0;q<64;q+=2)mk=Math.max(mk,Math.abs(K[(i+q)%N]));if(mk<.006)continue;
+    let skip=!!GAP[i];for(const g of GAPS){const d=((g.a-i)%N+N)%N;if(d<90)skip=true;}if(!skip)cs[i]=-kv;}
+  /* boost pads that fire a kart into a bend or bumps it cannot take at boosted speed */
+  K.padBad=PADS.map(p=>{let v=1e9;for(let q=8;q<150;q+=2){const i=(p.i+q)%N;v=Math.min(v,Math.sqrt(45/(Math.abs(K[i])+1e-3)),cs[i]>0?Math.sqrt(78/cs[i]):1e9);}return v<48;});
   BOTK=K;BOTKT=TRK;K.ds=ds;K.cs=cs;return K;}
 function botThink(k,dt){
   const spd=Math.hypot(k.vel.x,k.vel.z),c=k.ctl;
@@ -2541,7 +2543,9 @@ function botThink(k,dt){
   /* gems: aim for the nearest row that can still be reached, and in that row the gem closest to where the kart already is */
   for(const g of gems){if(!g.on||g.gold||(g.omni?!wantO:!wantW))continue;const di=(g.i-k.idx+N)%N;if(di<3||di>46)continue;const dl=Math.abs(g.lat-k.lastLat);if(dl>1.6+di*P.gemR)continue;const sc=di*4+dl+(g.omni&&wantW?6:0);if(sc<bd){bd=sc;gl=g.lat;}}
   if(gl!==null)lane=gl;
-  if(k.seekNow!==false)for(const p of PADS){const di=(p.i-k.idx+N)%N;if(di>2&&di<28&&k.lane*p.lat>=0){lane=p.lat;break;}}
+  for(let n=0;n<PADS.length;n++){const p=PADS[n],di=(p.i-k.idx+N)%N;if(di>36&&di<N-4)continue;
+    if(P.smart>=1&&K.padBad[n]){if(Math.abs(lane-p.lat)<p.w+2.2){const rw=RW[p.i]-2.5,l1=p.lat-p.w-3.4,l2=p.lat+p.w+3.4;lane=(l1>-rw&&(l2>rw||Math.abs(l1-k.lastLat)<Math.abs(l2-k.lastLat)))?l1:l2;}}
+    else if(k.seekNow!==false&&di>2&&di<28&&k.lane*p.lat>=0&&!(k.botVt<P.padV)){lane=p.lat;break;}}
   /* lightning: strikes are timed and telegraphed. Work out where this kart will be at the instant of the next strike; if that is inside the blast, steer wide of it and ease off so the strike lands ahead */
   k.hazSlow=0;if(P.smart>=1)for(const h of HAZ){if(!h.g)continue;const d=((h.i-k.idx)%N+N)%N;if(d>70&&d<N-6)continue;const dd=(d>N/2?d-N:d)*ds,cy=(hazT+h.ph)%h.per,ch=h.per-1.25,st=h.per-.32,tts=cy<st?st-cy:h.per-cy+st;if(tts>3.2)continue;
     const hl=(cy<ch&&h.mv)?h.mv*(RW[h.i]-3)*Math.sin((hazT+Math.max(0,tts-.93))*.75+h.ph*2.1):h.lat,at=dd-spd*tts;
@@ -2553,14 +2557,22 @@ function botThink(k,dt){
     if(best){const rw=RW[best.i]-1.5,l1=best.lat-4,l2=best.lat+4;lane=(l1>-rw&&(l2>rw||Math.abs(l1-k.lastLat)<Math.abs(l2-k.lastLat)))?l1:l2;}}
   if(ROADTREES.length){let best=null,bd=40;for(const t of ROADTREES){if(!t.alive)continue;const d=((t.i-k.idx)%N+N)%N;if(d>2&&d<bd&&Math.abs(lane-t.lat)<3.6){bd=d;best=t;}}
     if(best){const rw=RW[best.i]-1.5,l1=best.lat-4.2,l2=best.lat+4.2;lane=(l1>-rw&&(l2>rw||Math.abs(l1-k.lastLat)<Math.abs(l2-k.lastLat)))?l1:l2;}}
+  /* ramps: nothing can be steered in the air, so take off from the inside of whatever bend the flight will cross */
+  if(P.smart>=1)for(const r of RAMPS){const d=((r.i0+r.L-k.idx)%N+N)%N;if(d>46&&d<N-4)continue;const e=(r.i0+r.L)%N;let ka=0;for(let q=4;q<44;q+=4)ka+=K[(e+q)%N];ka/=10;if(Math.abs(ka)>.003){const m=RW[e]-P.edgeO;lane=clamp(-ka*P.rampL,-m,m);}break;}
   k.gapRun=false;for(const g of GAPS){const d=((g.a-k.idx)%N+N)%N;if(d<75){lane=lane*.25;k.gapRun=true;}}
   if(k.hp<k.maxHp*.8){const di=(HEAL.i0-k.idx+N)%N;if(di<30||(k.idx>=HEAL.i0&&k.idx<=HEAL.i1))lane=(HEAL.lat0+HEAL.lat1)/2;}
   if(COINS){let bc=null,bd=40;for(const C of COINS.list){if(!C.on)continue;const d=((C.i-k.idx)%N+N)%N;if(d>6&&d<bd&&Math.abs(C.lat-lane)<9){bd=d;bc=C;}}if(bc&&!k.isPlayer)lane=bc.lat;}
-  if(SPL){const jd=(k.idx+Math.round(clamp(spd*.9,10,34)))%N,m=Math.max(MED[jd],MED[k.idx]);if(m>.5){if(k.splitPick==null)k.splitPick=(!k.item||k.power<6)&&Math.random()<.6?-1:1;const L=SPL.lane;lane=k.splitPick*clamp(L+(lane-k.splitPick*L)*.0,m+2.5,RW[jd]-2.5);}else if(MED[k.idx]<.1&&((SPL.c-k.idx+N)%N)>SPL.h+60)k.splitPick=null;}
+  /* road splits around a median: pick a side early, and never one that means cutting across the median */
+  if(SPL){const LA=Math.round(clamp(spd*2.2,26,90));let dj=-1;for(let q=0;q<=LA;q+=3)if(MED[(k.idx+q)%N]>.5){dj=q;break;}
+    if(dj>=0){const jd=(k.idx+dj)%N,m=Math.max(MED[jd],MED[(k.idx+Math.min(LA,dj+14))%N],MED[k.idx]);
+      if(k.splitPick==null){const pref=(!k.item||k.power<6)&&Math.random()<.6?-1:1,here=Math.abs(k.lastLat)>1.5?Math.sign(k.lastLat):pref;k.splitPick=(pref!==here&&dj*ds*.3>Math.abs(k.lastLat)+m+3)?pref:here;}
+      if(MED[k.idx]>.5&&Math.abs(k.lastLat)>MED[k.idx])k.splitPick=Math.sign(k.lastLat);
+      lane=k.splitPick*clamp(SPL.lane,m+2.5,RW[jd]-2.5);}
+    else if(MED[k.idx]<.1&&((SPL.c-k.idx+N)%N)>SPL.h+60)k.splitPick=null;}
   if(k.rescuing||k.wrecked>0)lane=k.lane;
   /* adverse camber (road tilted toward the outside of the bend): hold the high side */
   if(P.smart>=1){const q=(k.idx+8)%N,bq=BK[q]||0;if(bq&&!(BKS[q]>0)){const hi=Math.sign(bq)*(RW[q]-P.edge-1);lane=lerp(lane,hi,clamp(Math.abs(bq)*P.bkL,0,1));}}
-  if(P.smart>=1&&!k.gapRun){const m=Math.max(2,RW[k.idx]-P.edge);lane=clamp(lane,-m,m);}k.botLane=lane;
+  if(P.smart>=1&&!k.gapRun){const q=(k.idx+10)%N,m=Math.max(2,Math.min(RW[k.idx],RW[q])-(OPEN[q]||OPEN[k.idx]?P.edgeO:P.edge));lane=clamp(lane,-m,m);}k.botLane=lane;
   const j=(k.idx+Math.round(P.aimA+spd*P.aimB))%N,tx=TX[j]+RX[j]*lane,tz=TZ[j]+RZ[j]*lane;
   const diff=wrapA(Math.atan2(tx-k.pos.x,tz-k.pos.z)-k.heading);
   const yawR=k.prevH===undefined?0:wrapA(k.heading-k.prevH)/Math.max(dt,1e-3);k.prevH=k.heading;
@@ -2571,8 +2583,11 @@ function botThink(k,dt){
   if(P.blunder&&state==='race'){k.blT=(k.blT||0)-dt;if(k.blT>0)c.steer=k.blDir;else if(Math.random()<P.blunder*dt){k.blT=rand(.25,.6);k.blDir=Math.random()<.5?-1:1;}}
   if(!isFinite(c.steer))c.steer=0;c.steer=clamp(c.steer,-1,1);
   {/* speed plan: each point ahead has a top cornering speed (how fast this kart can turn and hold the road there); never go faster than can be shed before reaching it */
-    const Om=Math.min(k.st.turn*PHYS.turn*(1-PHYS.under*.7)*P.omT,k.st.grip*PHYS.grip*P.omG)*(TRK.float?P.omF:1)*(k.onIce?.75:1),D=Math.round(clamp(spd*P.vla,24,120));let vt=1e9;
-    const CS=K.cs,gv=PHYS.grav*P.crest;for(let d=0;d<=D;d+=2){const q=(k.idx+d)%N;let vl=Om/(Math.abs(K[q])+1e-3);{const bq=BK[q]||0;if(bq)vl*=BKS[q]>0?1+P.bkS*Math.abs(bq):1/(1+P.bkU*Math.abs(bq));}if(CS[q]>0)vl=Math.min(vl,Math.sqrt(gv/CS[q]));const v=Math.sqrt(vl*vl+2*P.dec*d*ds);if(v<vt)vt=v;}
+    /* two limits: how fast the kart can rotate (v = turn rate / sharpness), and how much it slides sideways, which grows with v squared */
+    const sf=(TRK.float?P.omF:1)*(k.onIce?.75:1)*(OPEN[k.idx]?P.omO:1),Om=k.st.turn*PHYS.turn*(1-PHYS.under*.7)*P.omT*sf,Sg=k.st.grip*PHYS.grip*P.omG*sf*sf,D=Math.round(clamp(spd*P.vla,24,120));let vt=1e9;
+    const CS=K.cs,gv=PHYS.grav*P.crest;for(let d=0;d<=D;d+=2){const q=(k.idx+d)%N;const kq=Math.abs(K[q])+1e-3;let vl=Math.min(Om/kq,Math.sqrt(Sg/kq));{const bq=BK[q]||0;if(bq)vl*=BKS[q]>0?1+P.bkS*Math.abs(bq):1/(1+P.bkU*Math.abs(bq));}if(CS[q]>0)vl=Math.min(vl,Math.sqrt(gv/CS[q]));const v=Math.sqrt(vl*vl+2*P.dec*d*ds);if(v<vt)vt=v;}
+    /* off the road: back off and regain control instead of charging across rough ground */
+    if(P.offV&&Math.abs(k.lastLat)>RW[k.idx]+1.5&&!k.gapRun)vt=Math.min(vt,P.offV);
     vt=Math.max(vt,P.vmin);k.botVt=vt;
     if(spd>vt+P.vtM){c.gas=0;if(spd>vt+P.brM)c.brake=clamp((spd-vt-P.brM)/6,.25,1);}
     if(k.hazSlow===1&&spd>12){c.gas=0;c.brake=Math.max(c.brake,.7);}}
