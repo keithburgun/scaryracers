@@ -516,8 +516,8 @@ const CCD={
   50:{k:.85,sk:[.95,1.01],react:.6,perf:0,gain:1.7,damp:.12,noise:.18,blunder:.05,lift:.05,wander:[-7.5,7.5,.5,1.8],seek:.45,curv:2.6,smart:.45,aim:.8,rb:[1.1,1.04,.93]},
   100:{k:.85,sk:[1.09,1.14],react:.12,perf:1,gain:2.7,damp:.34,noise:0,blunder:0,lift:0,wander:[-4.5,4.5,1.6,4],seek:1,curv:2.2,smart:1,aim:.96,rb:[1.24,1.12,1.02]},
   /* Hard: driving line trained by search over solo laps on all 8 tracks; tactical item/ability AI */
-  150:{k:.85,sk:[1.11,1.16],react:.1,perf:1,gain:3.1,damp:.13,noise:0,blunder:0,lift:0,wander:[-4.5,4.5,1.6,4],seek:1,curv:2.274,smart:1,aim:.96,rb:[1.26,1.13,1.03],apx:13.239,vtM:5.394,cmax:.434,tac:1}};
-const BOTD={apx:10,apxM:2.4,la:.55,aimA:9,aimB:.3,vla:.8,cmax:.45,vtM:3,brM:10};
+  150:{k:.85,sk:[1.11,1.16],react:.1,perf:1,gain:3.1,damp:.13,noise:0,blunder:0,lift:0,wander:[-4.5,4.5,1.6,4],seek:1,curv:2.274,smart:1,aim:.96,rb:[1.26,1.13,1.03],tac:1}};
+const BOTD={apxM:2.4,aimA:9,aimB:.3,vla:1.6,vtM:1,brM:5,omT:.8,omG:.6,omF:.8,dec:28,vmin:11,lnN:.35,lnF:1.1,gIn:22,gOut:22,pass:0};
 for(const c in CCD)CCD[c]=Object.assign({},BOTD,CCD[c]);
 const CCN={50:'Easy',100:'Medium',150:'Hard'},ccName=c=>CCN[c]||c+'cc';
 const ccP=()=>CCD[settings.cc]||CCD[100];
@@ -2515,14 +2515,27 @@ function rescueTo(k,i){
 }
 
 /* ================= bots ================= */
+/* signed curvature of the course at each sample (heading change per unit of distance), rebuilt when the track changes */
+let BOTK=null,BOTKT=null;
+function botKap(){if(BOTK&&BOTKT===TRK&&BOTK.length===N)return BOTK;const K=new Float32Array(N),w=5;let L=0;for(let i=0;i<N;i++)L+=Math.hypot(TX[(i+1)%N]-TX[i],TZ[(i+1)%N]-TZ[i]);const ds=L/N||1;
+  for(let i=0;i<N;i++){const a=(i-w+N)%N,b=(i+w)%N;K[i]=wrapA(Math.atan2(DX[b],DZ[b])-Math.atan2(DX[a],DZ[a]))/(2*w*ds);}BOTK=K;BOTKT=TRK;K.ds=ds;return K;}
 function botThink(k,dt){
   const spd=Math.hypot(k.vel.x,k.vel.z),c=k.ctl;
   const P=k.botP||ccP(),W=P.wander;
   k.laneT-=dt;if(k.laneT<=0){k.lane=rand(W[0],W[1]);k.laneT=rand(W[2],W[3]);k.seekNow=Math.random()<P.seek;}
   let lane=k.lane;
-  if(P.smart>=1&&!DECK||P.smart>=1&&!DK[k.idx]){const H=i=>Math.atan2(DX[(i+N)%N],DZ[(i+N)%N]),la=Math.round(clamp(spd*P.la,12,40)),dh=wrapA(H(k.idx+la+18)-H(k.idx+la-6));
-    if(Math.abs(dh)>.12){const ap=-Math.sign(dh)*Math.min(RW[k.idx]-P.apxM,Math.abs(dh)*P.apx);lane=lerp(lane*.35,ap,clamp((Math.abs(dh)-.12)*4,0,1));}else lane*=.6;}
-  const wantO=!k.item&&k.seekNow!==false,wantW=k.power<(P.tac?maxP(k):10)&&k.seekNow!==false;let bd=38,gl=null;
+  const K=botKap(),ds=K.ds;
+  if(P.smart>=1&&!DECK||P.smart>=1&&!DK[k.idx]){
+    /* racing line: hug the inside of the bend we are in, and set up on the outside of a sharper bend that is coming */
+    const nN=Math.round(clamp(spd*P.lnN,6,34)),nF=Math.round(clamp(spd*P.lnF,nN+8,90));let kN=0,kF=0;
+    for(let q=0;q<nN;q+=2)kN+=K[(k.idx+q)%N];kN/=Math.ceil(nN/2);for(let q=nN;q<nF;q+=3)kF+=K[(k.idx+q)%N];kF/=Math.ceil((nF-nN)/3);
+    let t=-kN*P.gIn;const up=Math.abs(kF)-Math.abs(kN);if(up>0)t+=Math.sign(kF)*up*P.gOut;t=clamp(t,-1,1);
+    lane=t*(RW[k.idx]-P.apxM)+lane*(1-Math.abs(t))*.6;
+    /* pass slower karts instead of driving into the back of them */
+    if(P.pass){let bo=null,bdp=P.pass;for(const o of racers){if(o===k||o.finished||o.rescuing)continue;const dp=o.prog-k.prog;if(dp>1.5&&dp<bdp&&Math.abs(o.lastLat-k.lastLat)<3.6){const ov=Math.hypot(o.vel.x,o.vel.z);if(ov<spd-1.5||o.spin>0||o.flip>0||o.wrecked>0){bdp=dp;bo=o;}}}
+      if(bo){const rw=RW[k.idx]-2,l1=bo.lastLat-4.6,l2=bo.lastLat+4.6;k.passL=(l1>-rw&&(l2>rw||Math.abs(l1-lane)<Math.abs(l2-lane)))?l1:l2;k.passT=.5;}
+      if(k.passT>0){k.passT-=dt;lane=k.passL;}}}
+  const wantO=!k.item&&k.seekNow!==false,wantW=(k.power<(P.tac?maxP(k):10)||(k.wg||0)<50)&&k.seekNow!==false;let bd=38,gl=null;
   for(const g of gems){if(!g.on||g.gold||(g.omni?!wantO:!wantW))continue;const di=(g.i-k.idx+N)%N;if(di>4&&di<bd){bd=di;gl=g.lat;}}
   if(gl!==null)lane=gl;
   if(k.seekNow!==false)for(const p of PADS){const di=(p.i-k.idx+N)%N;if(di>2&&di<28&&k.lane*p.lat>=0){lane=p.lat;break;}}
@@ -2545,7 +2558,11 @@ function botThink(k,dt){
   if(P.noise)c.steer+=P.noise*(Math.sin(raceTime*1.7+k.seed)+.6*Math.sin(raceTime*3.9+k.seed*2.3));
   if(P.blunder&&state==='race'){k.blT=(k.blT||0)-dt;if(k.blT>0)c.steer=k.blDir;else if(Math.random()<P.blunder*dt){k.blT=rand(.25,.6);k.blDir=Math.random()<.5?-1:1;}}
   c.steer=clamp(c.steer,-1,1);
-  {const fl=TRK.float?1:0,ja=(k.idx+Math.max(22,Math.round(spd*(fl?1.1:P.vla))))%N,curv=1-(DX[k.idx]*DX[ja]+DZ[k.idx]*DZ[ja]),vt=k.st.top*P.k*(1-clamp(curv*P.curv*(fl?1.8:1),0,fl?.6:P.cmax));if(spd>vt+P.vtM){c.gas=0;if(spd>vt+P.brM)c.brake=.4;}}
+  {/* speed plan: each point ahead has a top cornering speed (how fast this kart can turn and hold the road there); never go faster than can be shed before reaching it */
+    const Om=Math.min(k.st.turn*PHYS.turn*(1-PHYS.under*.7)*P.omT,k.st.grip*PHYS.grip*P.omG)*(TRK.float?P.omF:1)*(k.onIce?.75:1),D=Math.round(clamp(spd*P.vla,24,120));let vt=1e9;
+    for(let d=0;d<=D;d+=2){const vl=Om/(Math.abs(K[(k.idx+d)%N])+1e-3),v=Math.sqrt(vl*vl+2*P.dec*d*ds);if(v<vt)vt=v;}
+    vt=Math.max(vt,P.vmin);k.botVt=vt;
+    if(spd>vt+P.vtM){c.gas=0;if(spd>vt+P.brM)c.brake=clamp((spd-vt-P.brM)/6,.25,1);}}
   if(P.lift&&state==='race'){k.liftT=(k.liftT||0)-dt;if(k.liftT>0)c.gas=0;else if(Math.random()<P.lift*dt)k.liftT=rand(.3,.9);}
   if(k.gapRun){c.gas=1;c.brake=0;}
   if(Math.abs(diff)>1&&spd>20){c.gas=0;c.brake=.6;}
