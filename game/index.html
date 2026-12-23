@@ -2775,6 +2775,10 @@ const PDEF=[
  ['hopSlide','Hop-turn skid length (s)',.4,0,1.5,.01],
  ['bounceMin','Landing impact needed to bounce',10,0,40,.5],
  ['bounceMax','Max landing bounce',10,0,40,.5],
+ ['Off-road'],
+ ['offTop','Rough ground top speed (x top)',.62,.2,1,.01],
+ ['offDrag','Rough ground drag',.8,0,3,.05],
+ ['sandTop','Sand top speed (x top)',.5,.2,1,.01],
  ['Bumping & game'],
  ['bump','Kart-to-kart bounciness',1.73,1,3,.01],
  ['time','Game speed',1,.25,2,.05]];
@@ -3297,7 +3301,7 @@ function kGuard(k,stage){if(!kBad(k))return;
     st:[k.drift?'drift':'',k.slideT>0?'slide':'',k.charge?'charge':'',k.beetle?'beetle':'',k.pull?'pull':'',k.stick?'stick':'',k.strafe?'strafe':'',k.aim?'aim':'',k.flip>0?'flip':'',k.spin>0?'spin':'',k.inPool?'pool':'',k.inWater?'water':''].filter(Boolean).join(',')};
   GLITCH.push(e);GLITCH=GLITCH.slice(-8);try{localStorage.setItem('sr_glitch',JSON.stringify(GLITCH));}catch(_){}console.warn('Scary Racers glitch recovered',e);
   if(isFinite(k.rp0x)&&isFinite(k.rp0y)&&isFinite(k.rp0z)&&isFinite(k.rh0))k.pos.set(k.rp0x,k.rp0y,k.rp0z),k.heading=k.rh0;
-  k.vel.set(0,0,0);k.steerIn=0;k.suspV=0;k.drift=null;k.slideT=0;k.pull=null;k.beetle=false;k.stick=null;k.aim=null;k.charge=null;k.stakeRun=null;k.strafe=null;
+  k.vel.set(0,0,0);k.steerIn=0;k.suspV=0;k.lastLat=0;k.drift=null;k.slideT=0;k.pull=null;k.beetle=false;k.stick=null;k.aim=null;k.charge=null;k.stakeRun=null;k.strafe=null;
   if(!isFinite(k.heading))k.heading=0;let i=k.lastGood;if(!(i>=0&&i<N))i=(k.idx>=0&&k.idx<N)?k.idx:0;rescueTo(k,i|0);k.rescuing=false;k.fadeOut=.6;
   if(k.human&&k.human.cam){const c=k.human.cam;c.snap=true;}}
 function step(dt){
