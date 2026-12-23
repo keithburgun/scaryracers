@@ -513,11 +513,11 @@ document.body.classList.toggle('autogas',settings.autoGas);
 function saveSettings(){try{localStorage.setItem('scr-settings',JSON.stringify(settings));}catch(e){}}
 /* difficulty: k = global speed scale; bot tuning per class */
 const CCD={
-  50:{k:.85,sk:[.95,1.01],react:.6,perf:0,gain:1.7,damp:.12,noise:.18,blunder:.05,lift:.05,wander:[-7.5,7.5,.5,1.8],seek:.45,curv:2.6,smart:.45,aim:.8,rb:[1.1,1.04,.93]},
-  100:{k:.85,sk:[1.09,1.14],react:.12,perf:1,gain:2.7,damp:.34,noise:0,blunder:0,lift:0,wander:[-4.5,4.5,1.6,4],seek:1,curv:2.2,smart:1,aim:.96,rb:[1.24,1.12,1.02]},
+  50:{pace:.8,k:.85,sk:[.95,1.01],react:.6,perf:0,gain:1.7,damp:.12,noise:.18,blunder:.05,lift:.05,wander:[-7.5,7.5,.5,1.8],seek:.45,curv:2.6,smart:.45,aim:.8,rb:[1.1,1.04,.93]},
+  100:{pace:.92,k:.85,sk:[1.09,1.14],react:.12,perf:1,gain:2.7,damp:.34,noise:0,blunder:0,lift:0,wander:[-4.5,4.5,1.6,4],seek:1,curv:2.2,smart:1,aim:.96,rb:[1.24,1.12,1.02]},
   /* Hard: driving line trained by search over solo laps on all 8 tracks; tactical item/ability AI */
   150:{k:.85,sk:[1.11,1.16],react:.1,perf:1,gain:3.1,damp:.13,noise:0,blunder:0,lift:0,wander:[-4.5,4.5,1.6,4],seek:1,curv:2.274,smart:1,aim:.96,rb:[1.26,1.13,1.03],tac:1}};
-const BOTD={apxM:2.45,aimA:10.2,aimB:.3,vla:1.8,vtM:1,brM:3.5,omT:.8,omG:18,omF:.8,dec:28,vmin:11,lnN:.35,lnF:1.1,gIn:22,gOut:12,gemR:.42,crest:1.3,latG:.05,edge:2.6,edgeO:4.2,omO:.9,offV:26,padV:80,rampL:650,bkL:1.4,bkU:2.5,bkS:.8};
+const BOTD={apxM:2.45,aimA:10.2,aimB:.3,vla:1.8,vtM:1,brM:3.5,omT:.8,omG:18,omF:.8,dec:28,vmin:11,lnN:.35,lnF:1.1,gIn:22,gOut:12,gemR:.42,crest:1.3,latG:.05,edge:2.6,edgeO:4.2,omO:.9,offV:26,padV:80,rampL:650,pace:1,bkL:1.4,bkU:2.5,bkS:.8};
 for(const c in CCD)CCD[c]=Object.assign({},BOTD,CCD[c]);
 const CCN={50:'Easy',100:'Medium',150:'Hard'},ccName=c=>CCN[c]||c+'cc';
 const ccP=()=>CCD[settings.cc]||CCD[100];
@@ -2588,7 +2588,7 @@ function botThink(k,dt){
     const CS=K.cs,gv=PHYS.grav*P.crest;for(let d=0;d<=D;d+=2){const q=(k.idx+d)%N;const kq=Math.abs(K[q])+1e-3;let vl=Math.min(Om/kq,Math.sqrt(Sg/kq));{const bq=BK[q]||0;if(bq)vl*=BKS[q]>0?1+P.bkS*Math.abs(bq):1/(1+P.bkU*Math.abs(bq));}if(CS[q]>0)vl=Math.min(vl,Math.sqrt(gv/CS[q]));const v=Math.sqrt(vl*vl+2*P.dec*d*ds);if(v<vt)vt=v;}
     /* off the road: back off and regain control instead of charging across rough ground */
     if(P.offV&&Math.abs(k.lastLat)>RW[k.idx]+1.5&&!k.gapRun)vt=Math.min(vt,P.offV);
-    vt=Math.max(vt,P.vmin);k.botVt=vt;
+    vt=Math.max(vt*P.pace,P.vmin);k.botVt=vt;
     if(spd>vt+P.vtM){c.gas=0;if(spd>vt+P.brM)c.brake=clamp((spd-vt-P.brM)/6,.25,1);}
     if(k.hazSlow===1&&spd>12){c.gas=0;c.brake=Math.max(c.brake,.7);}}
   if(P.lift&&state==='race'){k.liftT=(k.liftT||0)-dt;if(k.liftT>0)c.gas=0;else if(Math.random()<P.lift*dt)k.liftT=rand(.3,.9);}
