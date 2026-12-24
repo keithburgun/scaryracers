@@ -64,7 +64,9 @@ button:focus-visible{outline:calc(3*var(--u)) solid var(--teal);outline-offset:c
 .tb.on{background:var(--panel-hi);border-color:var(--teal);transform:translate(calc(2*var(--u)),calc(2*var(--u)));box-shadow:calc(1*var(--u)) calc(1*var(--u)) 0 #000}
 .tb.gas{width:calc(92*var(--u));height:calc(92*var(--u));border-color:var(--teal)}
 .tb.sm{width:calc(66*var(--u));height:calc(52*var(--u));font-size:calc(18*var(--u))}
-.tb.pw{border-color:var(--gold)}
+.tb.pw{border-color:var(--line);color:rgba(244,242,255,.45)}
+.tb.pw.ready{border-color:var(--gold);background:var(--gold);color:#1a1230;box-shadow:calc(3*var(--u)) calc(3*var(--u)) 0 #000,0 0 calc(14*var(--u)) rgba(255,216,74,.7)}
+.tb.pw.ready.on{background:#fff1a8}
 #rotate{display:none;position:fixed;inset:0;z-index:60;background:#120b22;color:#f6effc;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;font-family:var(--display)}
 body[data-input=touch] .title .tag{visibility:hidden}
 #rotate b{font-size:26px}#rotate span{font-size:16px;color:#b9a9d6;font-family:inherit}
@@ -152,6 +154,12 @@ body.touch .map{bottom:auto;top:calc(calc(112*var(--u)) + env(safe-area-inset-to
 .box{background:var(--panel);border:calc(3*var(--u)) solid var(--line);box-shadow:calc(6*var(--u)) calc(6*var(--u)) 0 #000;padding:calc(18*var(--u)) calc(20*var(--u)) calc(20*var(--u));width:min(calc(440*var(--u)),100%);box-sizing:border-box;display:flex;flex-direction:column;gap:calc(14*var(--u))}
 .box h2{margin:0;font-family:var(--display);font-weight:400;font-size:calc(38*var(--u));line-height:1}
 .rows{display:flex;flex-direction:column;gap:calc(6*var(--u))}
+/* end-of-race screen: never taller than the screen; the standings scroll and the buttons stay in view */
+#results{padding-top:max(8px,env(safe-area-inset-top,0px));padding-bottom:max(8px,env(safe-area-inset-bottom,0px));box-sizing:border-box}
+#results .box{max-height:100%;min-height:0}
+#results .rows{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+#results .btns,#results h2{flex:none}
+@media (max-height:520px){#results .box{width:min(calc(700*var(--u)),100%);padding:10px 14px 12px;gap:8px}#results h2{margin:0;font-size:20px}#results .btns{gap:8px}#results .btn{padding-top:6px;padding-bottom:6px;min-height:0}}
 .row{display:grid;grid-template-columns:calc(46*var(--u)) 1fr auto;gap:calc(10*var(--u));align-items:center;padding:calc(6*var(--u)) calc(10*var(--u));background:#1e1436;font-size:calc(18*var(--u));font-weight:700}
 .row .pl{font-family:var(--display);font-weight:400;font-size:calc(24*var(--u))}
 .row .t{font-variant-numeric:tabular-nums;color:var(--muted)}
@@ -2709,6 +2717,8 @@ function stepStrafe(k,c,dt){const S=k.strafe;S.t-=dt;S.fireCD-=dt;
   if(Math.abs(S.lat)<RW[i0]&&!GAP[i0])k.lastGood=i0;progLap(k,i0);
   {const ri=(i0+Math.round(S.rf))%N,rl=clamp(S.lat,-RW[ri]-2,RW[ri]+2);S.ret={x:TX[ri]+RX[ri]*rl,y:surfY(ri,rl)+.2,z:TZ[ri]+RZ[ri]*rl,i:ri};}
   if(!k.isPlayer&&state==='race'&&S.botTg){const o=S.botTg;if(Math.hypot(o.pos.x-S.ret.x,o.pos.z-S.ret.z)<5+Math.hypot(o.vel.x,o.vel.z)*.1)strafeFire(k);}
+  /* CPU May keeps up a steady, slightly irregular barrage: a shot roughly every 0.5 to 1.1 seconds for the whole run */
+  if(!k.isPlayer&&state==='race'&&S.h>12){S.botF=(S.botF===undefined?.3+Math.random()*.4:S.botF)-dt;if(S.botF<=0&&S.fireCD<=0){strafeFire(k);S.botF=.5+Math.random()*.6;}}
   if(Math.random()<.6)burst({x:k.pos.x-Math.sin(k.heading)*1.5,y:k.pos.y,z:k.pos.z-Math.cos(k.heading)*1.5},Math.random()<.5?0xc8ff3a:0xffffff,1,2,2);
   if(S.t<=0)endStrafe(k);}
 const SSIGN=1;
@@ -3838,7 +3848,7 @@ function hudFor(h){
   const cd=Math.ceil(player.powerCD),cdTxt=player.strafe?keyHTML('power',h)+' fire · '+Math.ceil(player.strafe.t)+'s':player.potBusy?'Glug…':player.aim?'Aiming':player.charge?keyHTML('power',h)+' to stop':(player.stick||player.riot||player.stakeRun)?'Active':cd>0?'Ready in '+cd+'s':keyHTML('power',h);
   {const w=player.wg||0;if(hc.wg!==w){hc.wg=w;E.wgn.textContent=w;}}
   const pk=player.power+'|'+costOf(player)+'|'+cd+'|'+(player.strafe?Math.ceil(player.strafe.t):'');if(hc.pips!==pk){hc.pips=pk;const ps=E.pips.children;for(let i=0;i<ps.length;i++)ps[i].className='pip'+(i<player.power?' on':'')+(i===player.def.cost-1?' cost':'');
-    E.power.classList.toggle('ready',player.power>=costOf(player)&&cd<=0);setH(h,'pkey',cdTxt);}
+    {const rdy=player.power>=costOf(player)&&cd<=0;E.power.classList.toggle('ready',rdy);if(h===humans[0]){const tp=document.querySelector('.tb.pw');if(tp)tp.classList.toggle('ready',rdy||!!player.strafe);}}setH(h,'pkey',cdTxt);}
   {const on=!!COINS;if(hc.mcOn!==on){hc.mcOn=on;E.mcoin.hidden=!on;if(on&&!E.mcimg.src)E.mcimg.src=MILTON_FACE;}if(on){const H=COINS.holder,im=H===player,st=im?'Businessmen ignore you':H?'Leader: '+H.def.name+' '+H.coins:'Grab the most to stay safe',ck=(player.coins||0)+'|'+st;
     if(hc.mc!==ck){hc.mc=ck;E.mcn.textContent='× '+(player.coins||0);E.mcst.textContent=st;E.mcoin.classList.toggle('imm',im);}}}
   const hp=Math.ceil(player.hp),hk=hp+'|'+player.maxHp;if(hc.hp!==hk){hc.hp=hk;const f=player.hp/player.maxHp,el=E.hpfill;el.style.width=(f*100)+'%';el.className=f<.25?'low':f<.5?'mid':'';E.hptxt.textContent=hp+' / '+player.maxHp;}
